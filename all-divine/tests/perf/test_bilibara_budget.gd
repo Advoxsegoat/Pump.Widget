@@ -47,6 +47,7 @@ func _stretch() -> Main:
 	_main = track((load(MAIN) as PackedScene).instantiate()) as Main
 	await frames(5)
 	_main.enter_stretch()
+	StretchQuiet.empty(_main)  # the budget is of the place and of the fight this file sets: the encounters' own foes are a cost of their own (they would fight him on the walk)
 	await frames(2)
 	# The budget is the physics step's: a rendered run (the render shards) draws no frames while it is timed, as a headless run does not, so
 	# that the step is what is held and the run is not a minute of software drawing.

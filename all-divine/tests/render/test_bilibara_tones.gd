@@ -129,6 +129,7 @@ func test_the_town_round_the_pale_ground_has_the_right_tones() -> void:
 	var main := track((load(MAIN) as PackedScene).instantiate()) as Main
 	await frames(5)
 	main.enter_stretch()
+	StretchQuiet.empty(main)
 	var region := main.region
 	main.hud.visible = false  # the bars and the controls hint are not the town
 	main.player.set_brain(Brain.new())
@@ -258,6 +259,7 @@ func test_no_lamp_lifts_the_ground_or_draws_a_hard_circle_on_a_wall() -> void:
 	var main := track((load(MAIN) as PackedScene).instantiate()) as Main
 	await frames(5)
 	main.enter_stretch()
+	StretchQuiet.empty(main)
 	var region := main.region
 	main.player.set_brain(Brain.new())
 	var lamps := region.find_children("*", "OmniLight3D", true, false)
@@ -314,6 +316,7 @@ func test_the_yard_doors_read_as_barred_from_the_north_view() -> void:
 	var main := track((load(MAIN) as PackedScene).instantiate()) as Main
 	await frames(5)
 	main.enter_stretch()
+	StretchQuiet.empty(main)
 	var region := main.region
 	main.hud.visible = false
 	main.player.set_brain(Brain.new())
@@ -420,6 +423,7 @@ func test_every_roof_plane_in_every_view_is_between_a_third_and_a_half_and_its_s
 	var main := track((load(MAIN) as PackedScene).instantiate()) as Main
 	await frames(5)
 	main.enter_stretch()
+	StretchQuiet.empty(main)
 	var region := main.region
 	main.hud.visible = false
 	main.player.set_brain(Brain.new())
