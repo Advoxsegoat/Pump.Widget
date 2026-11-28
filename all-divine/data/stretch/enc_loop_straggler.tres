@@ -7,7 +7,7 @@
 [sub_resource type="Resource" id="Placement_0"]
 script = ExtResource("2_pl")
 def = ExtResource("d0")
-at = Vector3(-32.5, 0, -14.8)
+at = Vector3(-32.5, 0, -17.5)
 facing_deg = 180.0
 
 [resource]

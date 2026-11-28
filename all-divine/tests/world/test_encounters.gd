@@ -16,14 +16,15 @@ const SETTINGS_PATH := "user://settings_test.cfg"
 ## The foes the town may hold at this task.
 const EXISTING: Array[StringName] = [&"knuckle_1", &"knuckle_2", &"knuckle_blade", &"knuckle_drummer", &"knuckle_heavy"]
 const IDS: Array[StringName] = [&"street_pair", &"street_watch", &"lane_south", &"lane_north", &"rack_keeper", &"loop_straggler"]
-## The table (x, z, facing), after the owner's moves of two posts.
+## The table (x, z, facing), after the owner's moves of two posts and the further 1.5 m and 1.3 m of loop_straggler and lane_north that
+## test_encounter_feel asks for (a rest pressed at the edge of a shrine's reach must not have a post in the picture).
 const TABLE := {
 	&"street_pair": [[&"knuckle_1", -14.0, -1.5, 270.0], [&"knuckle_1", -12.0, 2.0, 270.0]],
 	&"street_watch": [[&"knuckle_2", 3.0, 2.0, 270.0], [&"knuckle_1", 5.5, -2.0, 270.0]],
 	&"lane_south": [[&"knuckle_blade", 27.5, -14.0, 0.0]],
-	&"lane_north": [[&"knuckle_drummer", 27.5, -47.0, 0.0]],
+	&"lane_north": [[&"knuckle_drummer", 27.5, -48.5, 0.0]],
 	&"rack_keeper": [[&"knuckle_heavy", 8.0, -22.5, 90.0]],
-	&"loop_straggler": [[&"knuckle_1", -32.5, -14.8, 180.0]],
+	&"loop_straggler": [[&"knuckle_1", -32.5, -17.5, 180.0]],
 }
 
 var _runs: Array[StretchRun] = []

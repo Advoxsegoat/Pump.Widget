@@ -14,3 +14,19 @@ static func empty(main: Main) -> void:
 	var quiet := run.def.duplicate() as StretchDef
 	quiet.encounters = [] as Array[EncounterDef]
 	run.def = quiet
+
+
+## The stretch with one encounter in it and no other: for a test of that encounter's own going in and out (the others would be in the way
+## of a walk past them). Whatever stands now is taken away, and the next streaming stands `id` in again if he is near. (The def is a copy.)
+static func only(main: Main, id: StringName) -> void:
+	var run := main.stretch
+	if run == null or run.encounters == null:
+		return
+	run.encounters.reset_all()
+	var kept := run.def.duplicate() as StretchDef
+	var list: Array[EncounterDef] = []
+	for enc in run.def.encounters:
+		if enc.id == id:
+			list.append(enc)
+	kept.encounters = list
+	run.def = kept
