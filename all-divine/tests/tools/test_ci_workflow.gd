@@ -200,3 +200,20 @@ func test_the_render_job_installs_ffmpeg_so_the_animatic_is_made_in_ci_and_not_s
 			words = line.strip_edges().split(" ")
 	assert_true(words.has("xvfb"), "it still installs the virtual display: %s" % [words])
 	assert_true(words.has("ffmpeg"), "and ffmpeg, for the animatic: %s" % [words])
+
+
+func test_the_linux_builds_self_test_plays_the_yard_and_its_boot_check_is_a_players_run() -> void:
+	# The game now starts in the town for a player's run (Main.parse_stretch). The self-test names itself (`-- --selftest`: the circuit
+	# is the yard's Knuckle) and so is the yard's whatever the start is; the boot check gives no flag at all, so it boots the town as
+	# a player's game does, and an error in the town's scenes or scripts in the exported build fails it.
+	var steps := _steps(_block(_lines(), "  export:", 2))
+	var self_test: Array = Array(steps).filter(func(text: String) -> bool: return text.contains("name: Self-test of the Linux build"))
+	var boot: Array = Array(steps).filter(func(text: String) -> bool: return text.contains("name: The Linux build starts and quits cleanly"))
+	assert_eq(self_test.size(), 1, "one self-test step")
+	assert_eq(boot.size(), 1, "one boot step")
+	if self_test.size() == 1:
+		assert_true(self_test[0].contains("all-divine.x86_64 --headless -- --selftest"), "the self-test is `-- --selftest`: %s" % self_test[0])
+		assert_false(self_test[0].contains("--stretch"), "and asks for no town: %s" % self_test[0])
+	if boot.size() == 1:
+		assert_true(boot[0].contains("all-divine.x86_64 --headless --quit-after 120"), "the boot check: %s" % boot[0])
+		assert_false(boot[0].contains(" -- "), "with no user flag, so it is a player's run: %s" % boot[0])

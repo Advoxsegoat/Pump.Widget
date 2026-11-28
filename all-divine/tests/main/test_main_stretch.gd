@@ -32,12 +32,13 @@ func _clean() -> void:
 
 
 # A Main with its save folder and start set before it is ready.
-func _main(start := "", args := PackedStringArray()) -> Main:
+func _main(start := "", args := PackedStringArray(), as_player := false) -> Main:
 	Game.reset()
 	var main := (load(MAIN) as PackedScene).instantiate() as Main
 	main.save_dir = DIR
 	main.stretch_start = start
 	main.user_args = args
+	main.run_as_player = as_player
 	return track(main) as Main
 
 
@@ -51,13 +52,83 @@ func _bytes() -> Dictionary:
 	return out
 
 
+# The engine's own arguments of a player's run: none of them says "a script". (The arguments a test process has include -s.)
+const PLAYER_ENGINE := ["--path", "/game"]
+
+
 func test_parse_stretch_reads_the_three_forms() -> void:
-	assert_eq(Main.parse_stretch(PackedStringArray()), "", "no flag")
-	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch"])), "continue")
-	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch=new"])), "new")
-	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch=old"])), "", "anything else after the = is no flag")
-	assert_eq(Main.parse_stretch(PackedStringArray(["--selftest", "--record=a.tres", "--stretch=new"])), "new", "among others")
+	var player := PackedStringArray(PLAYER_ENGINE)
+	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch"]), player), "continue")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch=new"]), player), "new")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--selftest", "--record=a.tres", "--stretch=new"]), player), "new", "among others")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch=new"]), PackedStringArray(["-s", "res://x.gd"])), "new", "a script that asks for it has it")
 	assert_eq(Main.parse_arguments(PackedStringArray(["--stretch=new"])), {"record": "", "replay": "", "replaying": false}, "parse_arguments is as it was")
+
+
+# The player's game starts in the town (the owner's amendment): a run with no script, no self-test, no recording being made or played
+# and no --yard is continued from the save, or begun.
+func test_parse_stretch_starts_a_players_run_in_the_town_and_every_scripted_one_in_the_yard() -> void:
+	var player := PackedStringArray(PLAYER_ENGINE)
+	assert_eq(Main.parse_stretch(PackedStringArray(), player), "continue", "a player's run with no flag")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch=old"]), player), "continue", "anything else after the = is no flag")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--yard"]), player), "", "--yard is the yard")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--selftest"]), player), "", "the self-test fights in the yard")
+	assert_eq(Main.parse_stretch(PackedStringArray(), PackedStringArray(["--headless", "-s", "res://tools/test/run.gd"])), "", "a script (-s)")
+	assert_eq(Main.parse_stretch(PackedStringArray(), PackedStringArray(["--script", "res://x.gd"])), "", "a script (--script)")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--record=a.tres"]), player), "", "a plain --record= records the yard")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--replay=a.tres"]), player), "", "a replay is the recording's own region")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--replay"]), player), "", "a replay with no path is refused, in the yard")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--yard", "--stretch"]), player), "continue", "--stretch is asked for by name and has it")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--no-player-settings"]), player), "continue", "other flags are none of it")
+	assert_eq(Main.parse_stretch(PackedStringArray()), "", "this process is a script: the tests' own arguments say so")
+
+
+func test_a_players_game_begins_in_the_town_continuing_the_save() -> void:
+	var saved := SaveData.new_game()
+	saved.petals = 5
+	saved.rest_shrine = &"rose_b"
+	assert_eq(SaveStore.new(DIR).write(saved), OK)
+	var main := _main("", PackedStringArray(), true)
+	await frames(3)
+	assert_eq(main.region.scene_file_path, "res://world/bilibara/bilibara.tscn", "he is in the town")
+	assert_true(main.arena() == null, "and the yard's fight did not begin")
+	assert_eq(main.stretch.data.petals, 5, "it is the saved game")
+	assert_vec_near(main.player.global_position, Vector3(31.8, 0, -35.6), 0.01, "he stands at the shrine he rested at")
+
+
+func test_a_players_game_with_no_save_begins_one_in_the_town() -> void:
+	var main := _main("", PackedStringArray(), true)
+	await frames(3)
+	assert_eq(main.region.scene_file_path, "res://world/bilibara/bilibara.tscn", "he is in the town")
+	assert_eq(main.stretch.data.petals, 0, "a new game")
+	assert_true(main.stretch.store != null, "which will be saved")
+	assert_vec_near(main.player.global_position, (main.stretch.def.shrines[0] as ShrineDef).respawn, 0.01, "at the first shrine")
+
+
+func test_a_players_game_with_yard_begins_in_the_yard_and_f2_and_f5_still_go_between() -> void:
+	var main := _main("", PackedStringArray(["--yard"]), true)
+	await frames(3)
+	assert_true(main.arena() != null, "the yard's arena")
+	assert_true(main.stretch == null, "no run")
+	_press(main, KEY_F2)
+	await frames(2)
+	assert_true(main.stretch != null, "F2 goes to the town")
+	_press(main, KEY_F5)
+	await frames(2)
+	assert_true(main.arena() != null, "F5 goes back to the yard")
+
+
+func test_a_players_plain_recording_and_the_self_test_flag_keep_the_yard() -> void:
+	var file := "user://main_plain_record_test.tres"
+	var main := _main("", PackedStringArray(["--record=" + file]), true)
+	await frames(3)
+	assert_true(main.arena() != null, "--record= alone records the yard")
+	main.queue_free()
+	await frames(3)
+	DirAccess.remove_absolute(file)
+	var other := _main("", PackedStringArray(["--selftest"]), true)
+	await frames(3)
+	assert_true(other.arena() != null, "--selftest names the yard")
 
 
 func test_f2_continues_the_saved_game_and_new_reads_and_writes_nothing() -> void:

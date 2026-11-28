@@ -25,7 +25,9 @@ extends Node
 ## With --stretch (a user argument: godot -- --stretch) the game starts in the Bilibara stretch, continuing the saved game (or beginning
 ## one), and with --stretch=new in a new game that neither reads nor writes the save: the form a recording, a replay and the bot use. F2
 ## enters the stretch from anywhere, continuing the save. The stretch has no arena: a StretchRun (world/stretch/) is its game, and the Hud
-## follows no fight but has a StretchHud line (what the interact button would do). Without either, the game starts in the training yard.
+## follows no fight but has a StretchHud line (what the interact button would do). A player's run with no flag starts there too (the
+## game starts in the town: parse_stretch says when a run is a player's); `--yard` starts in the training yard. So do the self-test, a plain
+## `--record=`, a `--replay` of a yard recording, and every scripted run (`-s`: the tests, the bot, the tools): the yard is theirs.
 ##
 ## With --selftest (a user argument: godot -- --selftest) Abarax fights one tier I Knuckle in the yard through a
 ## scripted circuit instead (selftest_circuit: approach, jab, cross, hook, sway, duck, dash-step, guard, heavy) for SELFTEST_FRAMES
@@ -89,6 +91,9 @@ var save_dir := SaveStore.PLAYER_DIR
 var stretch_start := ""
 ## The user arguments the game was started with (a seam for tests: empty means the process's own, OS.get_cmdline_user_args).
 var user_args := PackedStringArray()
+## A seam for tests: the run is a player's (the engine was given no script) whichever process it is in. A test process is a script's, so a Main
+## a test makes starts in the yard unless it sets this or `stretch_start`.
+var run_as_player := false
 
 var _stretch_hud: StretchHud  # the Hud's stretch line, while the region is the stretch
 var _stretch_new := false  # the stretch the region is to make is a new game that reads and writes no file
@@ -132,7 +137,7 @@ func _ready() -> void:
 			get_tree().quit(EXIT_REFUSED)
 			return
 		replaying = _load_recording(arguments["replay"])
-	var wanted := stretch_start if not stretch_start.is_empty() else parse_stretch(given)
+	var wanted := stretch_start if not stretch_start.is_empty() else parse_stretch(given, PackedStringArray() if run_as_player else OS.get_cmdline_args())
 	if SelfTest.active:
 		wanted = ""  # the self-test fights in the yard
 	elif replaying != null and replaying.region == BILIBARA:
@@ -248,15 +253,21 @@ static func parse_arguments(args: PackedStringArray) -> Dictionary:
 	return found
 
 
-## How the game is asked to start in the stretch, in the user arguments: "continue" for `--stretch` (the saved game), "new" for
-## `--stretch=new` (a new game that reads and writes no file; so is `--stretch` with `--record=` or `--replay=`), "" for neither (the yard), and for anything else after the =.
-static func parse_stretch(args: PackedStringArray) -> String:
+## How the game starts, in the user arguments and the engine's own: "continue" for `--stretch` (the saved game), "new" for
+## `--stretch=new` (a new game that reads and writes no file; so is `--stretch` with `--record=` or `--replay=`), and for neither flag:
+## "continue" when the run is a player's (the game starts in the town, continuing the save or beginning one) and "" when it is not (the
+## training yard), that is with `--yard`, `--selftest`, `--record=` (a plain recording is of the yard), `--replay` (a recording says its own
+## region) or a script (`-s`, `--script`: the tests, the bot, the tools).
+static func parse_stretch(args: PackedStringArray, engine_args: PackedStringArray = OS.get_cmdline_args()) -> String:
+	var players := not (engine_args.has("-s") or engine_args.has("--script"))
 	for arg in args:
 		if arg == "--stretch":
 			return "continue"
 		if arg == "--stretch=new":
 			return "new"
-	return ""
+		if arg == "--yard" or arg == SelfTest.ARG or arg == "--replay" or arg.begins_with("--record=") or arg.begins_with("--replay="):
+			players = false
+	return "continue" if players else ""
 
 
 ## Starts writing down the controls, to be saved to `path` by save_recording (the game's end does it). The recording is of the fight
