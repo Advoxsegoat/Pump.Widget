@@ -217,3 +217,105 @@ func test_the_foes_that_stand_in_after_a_rest_are_outside_the_picture() -> void:
 		assert_true(run.encounters.all_foes().size() >= 1, "%s: and some stand in again" % shrine.id)
 		for foe in run.encounters.all_foes():
 			assert_true(_gap(main, foe.global_position) >= SHRINE_MARGIN_PX, "%s: %s stands in outside the picture (%.0f px)" % [shrine.id, foe.name, _gap(main, foe.global_position)])
+
+
+# --- what a foe does: it wakes and comes, it goes home and turns to its post ---
+
+# One frame of a foe as the player's eye sees it: where, which way it faces (yaw, degrees), how fast it goes and which way it goes.
+func _sample(foe: Actor) -> Dictionary:
+	var face := foe.facing()
+	return {at = foe.global_position, yaw = rad_to_deg(atan2(face.x, face.z))}
+
+
+# The least angle between two yaws, degrees.
+func _turn(a: float, b: float) -> float:
+	return absf(wrapf(b - a, -180.0, 180.0))
+
+
+# Velocity (m/s, flat) and facing between two samples, and the angle between the way it goes and the way it faces, degrees.
+func _motion(before: Dictionary, now: Dictionary) -> Dictionary:
+	var step := (now.at as Vector3) - (before.at as Vector3)
+	var v := Vector2(step.x, step.z) * 60.0
+	var f := Vector2(sin(deg_to_rad(now.yaw)), cos(deg_to_rad(now.yaw)))
+	var off := 0.0 if v.length() < 0.2 else absf(rad_to_deg(f.angle_to(v)))
+	return {speed = v.length(), forward = v.dot(f), off = off, dyaw = _turn(before.yaw, now.yaw), jump = step.length()}
+
+
+# The most a foe may move in a frame (jog 5.5 m/s is 0.092) and turn in a frame (the locomotion's 6 degrees) for it not to be a snap.
+const MOST_STEP := 0.11
+const MOST_TURN := 6.5
+
+
+# Plays a foe's frames from `start` (a Callable that says it has begun) for `frames_after` more once `stop` says so; returns the numbers
+# {step, turn, back, count, samples}: the worst step, worst turn per frame, worst speed backward along its facing (m/s).
+func _watch(foe: Actor, begun: Callable, finished: Callable, extra: int, limit: int) -> Dictionary:
+	var seen := {step = 0.0, turn = 0.0, back = 0.0, count = 0, ended = false, yaws = []}
+	var previous := _sample(foe)
+	var begun_at := -1
+	var done_at := -1
+	for f in limit:
+		await frames(1)
+		var now := _sample(foe)
+		if begun_at < 0 and begun.call():
+			begun_at = f
+		if begun_at >= 0:
+			var m := _motion(previous, now)
+			seen.step = maxf(seen.step, m.jump)
+			seen.turn = maxf(seen.turn, m.dyaw)
+			seen.back = minf(seen.back, m.forward)
+			seen.count += 1
+			seen.yaws.append(now.yaw)
+			if done_at < 0 and finished.call():
+				done_at = f
+			if done_at >= 0 and f >= done_at + extra:
+				seen.ended = true
+				break
+		previous = now
+	return seen
+
+
+func test_a_sleeper_wakes_and_turns_and_comes_without_a_snap() -> void:
+	# Coming down the lane from the north he wakes at 6 m with his back to the player: a half turn to make.
+	var main: Main = await _game(&"lane_north", Vector3(27.5, 0, -66))
+	await frames(20)
+	var foe := main.stretch.encounters.foes(&"lane_north")[0]
+	var brain := foe.brain as EnemyBrain
+	var walker := Walker.new()
+	var points: Array[Vector3] = [Vector3(27.5, 0, -52)]
+	walker.points = points
+	main.player.set_brain(walker)
+	var seen: Dictionary = await _watch(foe, func() -> bool: return not brain.asleep, func() -> bool: return true, 90, 600)
+	print("FEEL wake: worst step %.3f m, worst turn %.1f deg/frame, worst backward %.1f m/s, over %d frames" % [seen.step, seen.turn, seen.back, seen.count])
+	assert_true(seen.ended, "he woke and was watched 90 frames")
+	assert_true(seen.step <= MOST_STEP, "he never moves more than %.2f m in a frame (%.3f)" % [MOST_STEP, seen.step])
+	assert_true(seen.turn <= MOST_TURN, "he turns at most %.1f degrees a frame, no snap (%.1f)" % [MOST_TURN, seen.turn])
+	var toward := rad_to_deg(atan2(main.player.global_position.x - foe.global_position.x, main.player.global_position.z - foe.global_position.z))
+	assert_true(_turn(seen.yaws.back(), toward) < 25.0, "and he faces the player 1.5 s after (%.0f degrees off)" % _turn(seen.yaws.back(), toward))
+	assert_true(seen.back > -2.0, "and goes backward no faster than 2 m/s while he turns (%.1f)" % seen.back)
+	assert_true((foe.global_position - main.player.global_position).length() < 5.5, "he has come toward the player")
+
+
+func test_a_foe_that_goes_home_walks_and_turns_to_his_post_over_a_few_frames() -> void:
+	# The player stands west of the post, so the foe comes out west and returns east; his post faces west (270): a half turn on arriving.
+	var main: Main = await _game(&"street_pair", Vector3(-22, 0, -1.5))
+	await frames(20)
+	var foe := main.stretch.encounters.foes(&"street_pair")[0]
+	var brain := foe.brain as EnemyBrain
+	brain.leash = 2.5
+	main.player.set_brain(Brain.new())
+	brain.engage_now()
+	var arrived := [false]
+	brain.arrived_home.connect(func() -> void: arrived[0] = true)
+	var seen: Dictionary = await _watch(foe, func() -> bool: return brain.going_home(), func() -> bool: return arrived[0], 60, 900)
+	print("FEEL home: worst step %.3f m, worst turn %.1f deg/frame, worst backward %.1f m/s, over %d frames" % [seen.step, seen.turn, seen.back, seen.count])
+	assert_true(seen.ended and arrived[0], "he walked home and was watched 60 frames after arriving")
+	assert_true(seen.step <= MOST_STEP, "no step over %.2f m in a frame: he walks, he does not snap (%.3f)" % [MOST_STEP, seen.step])
+	assert_true(seen.turn <= MOST_TURN, "no turn over %.1f degrees in a frame (%.1f)" % [MOST_TURN, seen.turn])
+	assert_true(seen.back > -2.0, "and no sliding backward over 2 m/s while he turns to go (%.1f)" % seen.back)
+	assert_true((foe.global_position - (brain.home as Vector3)).length() < 0.8, "he is at his post (%.2f m)" % (foe.global_position - (brain.home as Vector3)).length())
+	var want := rad_to_deg(float(brain.home_facing))
+	assert_true(_turn(seen.yaws.back(), want) < 5.0, "and faces as it says (%.1f degrees off)" % _turn(seen.yaws.back(), want))
+	# over a few frames: within 0.75 s of arriving, not on the frame
+	var last: Array = seen.yaws
+	var tail: Array = last.slice(last.size() - 60)
+	assert_true(_turn(tail[0], want) > 5.0 or _turn(tail[0], tail.back()) < 1.0, "the turn is not all on one frame")

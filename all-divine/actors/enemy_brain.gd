@@ -225,6 +225,8 @@ var _self: Actor  # its own actor, kept for _reangle (which is called from where
 var _wind_ups := {}  # move id -> seconds to its first hitbox_on (read from its clip once)
 var _homing := false  # walking home, ignoring the target
 var _homing_for := 0.0  # seconds it has walked home
+const HOME_GO_WITHIN := 40.0  # degrees off the way home within which the walk home is at full push
+const HOME_GO_NONE := 100.0  # and from which there is none (it turns on the spot)
 var _turning_home := 0.0  # seconds left that it faces home_facing
 var _alarm := false  # woken or alarmed: it engages on its next think, if it has a target
 
@@ -1519,7 +1521,12 @@ func _walk_home(actor: Actor, intent: Intent, delta: float) -> void:
 	if _homing_for >= HOME_GIVE_UP:
 		_homing = false
 		return
-	intent.move = to / distance * (JOG_PUSH if distance > WALK_WITHIN + HOME_ARRIVED else WALK_PUSH)
+	# It turns to the way home first: the stick is pushed as far as the body already faces that way (full within HOME_GO_WITHIN degrees,
+	# none from HOME_GO_NONE), so a foe that was facing the player does not back away from him at a jog while it swings round.
+	var off := _off_facing(actor, to)
+	var go := clampf(inverse_lerp(HOME_GO_NONE, HOME_GO_WITHIN, off), 0.0, 1.0)
+	intent.face_target = actor.global_position + Vector3(to.x, 0.0, to.y)
+	intent.move = to / distance * (JOG_PUSH if distance > WALK_WITHIN + HOME_ARRIVED else WALK_PUSH) * go
 
 
 # Turns it to its post's facing (the body turns at its own rate: this only says which way).
