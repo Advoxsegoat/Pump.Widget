@@ -11,7 +11,9 @@ extends Node
 ## `<encounter id>_<index>`, rolls its dice from that name and the run's `serial`, and is a child of the region like any foe of the yard
 ## (so the lock, the Hud and the hash find it). Every timer counts `Game.play_frames`: a pause and a scene stand it all still.
 
-## An encounter stood in: its foes, in placement order (the fallen's places are not there).
+## An encounter stood in, the last of its foes made: its foes, in placement order (the fallen's places are not there). Its foes are made
+## one on each play frame (a foe costs about two milliseconds to make: a frame with two is a hitch), so `stands` is true and `foes` has the
+## ones made so far from the first one on.
 signal spawned(id: StringName, foes: Array[Actor])
 ## An encounter was taken away (the player went far, or a reset).
 signal despawned(id: StringName)
@@ -27,6 +29,7 @@ var run: StretchRun
 var _foes := {}  # encounter id -> Array[Actor] (its stood-in foes, in order, dead or alive)
 var _killed := {}  # encounter id -> Array[int] (placement indices fallen since the last reset, sorted)
 var _counted := -1  # the Game.play_frames last counted
+var _to_make: Array = []  # [EncounterDef, placement index] still to be made, one on each play frame
 
 
 ## Adds the host under `run`, the fallen of the saved game remembered, and streams once (a game begun in the street has its foes at once).
@@ -40,6 +43,7 @@ static func begin(for_run: StretchRun) -> EncounterHost:
 	for_run.player_fell.connect(host._on_player_fell)
 	for_run.world_reset.connect(host.reset_all)
 	host._stream()
+	host._make_all()  # the loading frame: nothing is drawn, and a game begun in the street has its foes on frame 0
 	return host
 
 
@@ -80,6 +84,7 @@ func reset_all() -> void:
 	for enc in run.def.encounters:
 		_remove(enc.id)
 	_foes.clear()
+	_to_make.clear()
 	_killed.clear()
 	run.data.fallen.clear()
 	_let_go_of_lock()
@@ -100,6 +105,7 @@ func _physics_process(_delta: float) -> void:
 	_wake_near()
 	if _counted % STREAM_EVERY == 0:
 		_stream()
+	_make_next()
 
 
 # --- streaming ---
@@ -137,16 +143,35 @@ func _idle(enc: EncounterDef) -> bool:
 
 # --- making foes ---
 
+# The encounter stands (its placements that have not fallen are queued; one is made on each play frame, the first at once this frame).
 func _stand(enc: EncounterDef) -> void:
 	var gone := killed(enc.id)
-	var made: Array[Actor] = []
+	_foes[enc.id] = [] as Array[Actor]
 	for i in enc.placements.size():
-		if gone.has(i):
-			continue
-		made.append(_make(enc, i))
-	_foes[enc.id] = made
-	if not made.is_empty():
-		spawned.emit(enc.id, made)
+		if not gone.has(i):
+			_to_make.append([enc, i])
+
+
+# Makes the next foe in the queue, and says `spawned` when it was the last of its encounter's.
+func _make_next() -> void:
+	if _to_make.is_empty():
+		return
+	var next: Array = _to_make.pop_front()
+	var enc: EncounterDef = next[0]
+	if not _foes.has(enc.id):
+		return  # taken away since: nothing is made for it
+	var made: Array = _foes[enc.id]
+	made.append(_make(enc, next[1]))
+	for waiting: Array in _to_make:
+		if (waiting[0] as EncounterDef).id == enc.id:
+			return
+	spawned.emit(enc.id, foes(enc.id))
+
+
+# Every foe in the queue at once (the game's first frame).
+func _make_all() -> void:
+	while not _to_make.is_empty():
+		_make_next()
 
 
 func _make(enc: EncounterDef, index: int) -> Actor:
@@ -247,6 +272,7 @@ func _on_player_fell() -> void:
 
 # Takes the foes of `id` out of the game as Arena.clear_foes does.
 func _remove(id: StringName) -> void:
+	_to_make = _to_make.filter(func(waiting: Array) -> bool: return (waiting[0] as EncounterDef).id != id)
 	for foe: Actor in _foes.get(id, []):
 		if not is_instance_valid(foe):
 			continue

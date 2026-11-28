@@ -212,6 +212,59 @@ func test_foes_stand_in_when_he_comes_near_and_out_when_he_goes_far() -> void:
 	assert_false(_host(w).stands(&"street_pair"), "and it says it does not stand")
 
 
+# A foe costs about two milliseconds to make (the actor's own _ready: tests/perf/test_encounter_cost.gd), the whole of a fight's step is
+# about two: so an encounter's foes are made one on each tick, and `spawned` says them all when the last is.
+func test_the_foes_of_an_encounter_are_made_one_on_each_tick_and_spawned_comes_with_the_last() -> void:
+	var enc := _def(&"street_pair")
+	var centre := enc.centre()
+	var saved := SaveData.new_game()
+	saved.at = {x = centre.x + 31.0, y = 0.0, z = centre.z, yaw = 0.0}
+	var w := await _world(saved)
+	var heard: Array = []
+	_host(w).spawned.connect(func(id: StringName, foes: Array[Actor]) -> void: heard.append([id, foes.size(), _foes(w, id).size()]))
+	await _stand(w.player, Vector3(centre.x + 29.0, 0, centre.z))
+	var seen: Array[int] = []
+	for i in 20:
+		await frames(1)
+		seen.append(_foes(w, &"street_pair").size())
+	assert_true(seen.has(1), "there is a frame with the first made and not the second: %s" % [seen])
+	assert_eq(seen.back(), 2, "and both stand in the end: %s" % [seen])
+	for i in range(1, seen.size()):
+		assert_true(seen[i] - seen[i - 1] <= 1, "never two on one frame (frame %d): %s" % [i, seen])
+	assert_eq(heard, [[&"street_pair", 2, 2]], "spawned came once, with both of them, when the last was made")
+
+
+func test_foes_not_yet_made_when_he_goes_far_or_rests_are_never_made() -> void:
+	var enc := _def(&"street_pair")
+	var centre := enc.centre()
+	var saved := SaveData.new_game()
+	saved.at = {x = centre.x + 31.0, y = 0.0, z = centre.z, yaw = 0.0}
+	var w := await _world(saved)
+	var host := _host(w)
+	await _stand(w.player, Vector3(centre.x + 29.0, 0, centre.z))
+	var guard := 0
+	while _foes(w, &"street_pair").size() < 1 and guard < 40:
+		await frames(1)
+		guard += 1
+	assert_eq(_foes(w, &"street_pair").size(), 1, "(the first is made)")
+	var heard := [0]
+	host.spawned.connect(func(id: StringName, _foes_made: Array[Actor]) -> void: heard[0] += 1 if id == &"street_pair" else 0)
+	host.reset_all()
+	w.player.place(Transform3D(Basis(), Vector3(centre.x + 40.0, 0, centre.z)))
+	await frames(20)
+	assert_eq(_foes(w, &"street_pair").size(), 0, "a reset between the two leaves no second foe to be made later")
+	assert_eq(heard[0], 0, "and no spawned for half an encounter")
+	assert_false(host.stands(&"street_pair"), "and the encounter does not stand")
+
+
+func test_a_game_begun_in_the_street_has_every_foe_standing_on_its_first_frame() -> void:
+	# The loading frame makes them all (nothing is drawn yet): the street pair (22 m from the first shrine) and the straggler in the loop lane.
+	var saved := SaveData.new_game()
+	var w := await _world(saved)
+	assert_eq(_foes(w, &"street_pair").size(), 2, "the pair stands as the run begins")
+	assert_eq(_foes(w, &"loop_straggler").size(), 1, "and the straggler")
+
+
 func test_a_foe_is_named_for_its_post_takes_the_serial_and_is_watched() -> void:
 	var w := await _world()
 	await _stand(w.player, Vector3(-36.1, 0, -3.1))
