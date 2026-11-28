@@ -303,6 +303,80 @@ func test_resting_with_two_foes_on_him_takes_them_away_at_once_and_they_stand_at
 		assert_eq((back[i].brain as EnemyBrain).mode, EnemyBrain.Mode.IDLE, "idle")
 
 
+# --- the host's other rules ---
+
+func test_a_flagged_encounter_never_stands() -> void:
+	var enc := _def(&"street_pair").duplicate() as EncounterDef
+	enc.gone_if = &"street_cleared"
+	var region := track((load(BILIBARA) as PackedScene).instantiate()) as Region
+	var player := _actor(region, ABARAX, Vector3(-30, 0, 0), "Player")
+	await frames(2)
+	var def := (Registry.fetch(&"stretch", &"bilibara") as StretchDef).duplicate() as StretchDef
+	def.encounters = [enc] as Array[EncounterDef]
+	var data := SaveData.new_game()
+	data.memory.set_flag(&"street_cleared")
+	var run := StretchRun.start(region, player, def, null, data)
+	_runs.append(run)
+	await frames(40)
+	assert_eq(run.encounters.foes(&"street_pair").size(), 0, "with its flag up it does not stand, near him for 40 frames")
+	assert_false(run.encounters.stands(&"street_pair"), "and does not say it does")
+
+
+func test_a_foe_that_is_walking_home_is_not_taken_away_in_front_of_him_but_when_it_is_home() -> void:
+	# The foe is 8 m from its post and fighting; he is gone in a flash (a long way off). It loses him, walks home, and only then is the
+	# encounter taken away (nothing vanishes on the way).
+	var w := await _world()
+	await _stand(w.player, Vector3(-18.0, 0, -1.5))
+	var foes := _foes(w, &"street_pair")
+	assert_eq(foes.size(), 2, "(they stand)")
+	if foes.size() != 2:
+		return
+	var post := _def(&"street_pair").placements[0].at
+	foes[0].place(Transform3D(Basis(Vector3.UP, 0.0), post + Vector3(8.0, 0, 0)))
+	(foes[0].brain as EnemyBrain).engage_now()
+	(foes[1].brain as EnemyBrain).engage_now()
+	await frames(5)
+	await _stand(w.player, Vector3(27.5, 0, -30))
+	await frames(2)
+	assert_true((foes[0].brain as EnemyBrain).going_home(), "it lost him and walks home")
+	await frames(30)
+	assert_true(_host(w).stands(&"street_pair"), "the encounter stands while one of its foes walks home")
+	var gone := await _wait_until(func() -> bool: return not _host(w).stands(&"street_pair"), 60 * 6)
+	assert_true(gone, "and is taken away after it is home")
+	assert_true(not is_instance_valid(foes[0]) or not foes[0].is_inside_tree(), "(its foe with it)")
+
+
+func test_a_pause_stands_the_streaming_still() -> void:
+	var saved := SaveData.new_game()
+	var enc := _def(&"street_pair")
+	var centre := enc.centre()
+	saved.at = {x = centre.x + 31.0, y = 0.0, z = centre.z, yaw = 0.0}
+	var w := await _world(saved)
+	Game.change(Game.State.PAUSE)
+	w.player.place(Transform3D(Basis(), Vector3(centre.x + 20.0, 0, centre.z)))
+	await frames(40)
+	assert_eq(_foes(w, &"street_pair").size(), 0, "20 m from them, paused for 40 frames: nothing stood in")
+	Game.change(Game.State.PLAY)
+	await frames(20)
+	assert_eq(_foes(w, &"street_pair").size(), 2, "play again: they stand in within a streaming tick")
+
+
+func test_a_stretch_foe_that_is_hit_shows_its_bars_and_the_lock_picks_it_within_range() -> void:
+	var main := _main()
+	var foes := await _fight_ready(main)
+	assert_eq(foes.size(), 2, "(the street pair stands and has come)")
+	if foes.size() != 2:
+		return
+	assert_true(foes[0].is_in_group(Actor.LOCKABLE_GROUP), "a stretch foe is lockable")
+	Blows.post(main.player, foes[0])
+	await frames(3)
+	assert_true(main.hud.foe_bars().any(func(bar: Dictionary) -> bool: return bar.actor == foes[0]), "a foe the player hit has bars on the Hud, with no arena")
+	var near := foes.filter(func(f: Actor) -> bool: return _flat(f.global_position, main.player.global_position) < LockOn.PICK_RANGE)
+	var lockable := main.get_tree().get_nodes_in_group(Actor.LOCKABLE_GROUP)
+	var picked := LockOn.pick(main.player, lockable, Vector3(0, 0, 1), null)
+	assert_true(picked != null and near.has(picked), "the lock finds one of them (%d standing within %.0f m)" % [near.size(), LockOn.PICK_RANGE])
+
+
 # --- waking ---
 
 func test_a_sleeper_wakes_by_nearness_by_a_blow_or_by_the_alarm() -> void:
@@ -549,13 +623,97 @@ func test_safe_ground_counts_only_foes_that_are_awake() -> void:
 	assert_false(run.is_safe(), "8 m from an awake idle foe is not")
 
 
+# --- the reset's release, seen the frame it happens ---
+# The game scene's tests below (he dies locked on, he dies in a grab) pass on their own because the lock lets go of a foe that is freed and
+# a pair is aborted when its foe leaves the tree. These look at the frame the host acts: a foe is taken out of the tree and queued, but
+# until the frame ends it is still a valid object, so only the host's own release can have let go of it by then.
+
+# Abarax with a PlayerBrain and a camera rig, the street pair standing: {w, player, lock, rig, foes}.
+func _held_world() -> Dictionary:
+	var w := await _world()
+	(w.player as Actor).set_brain(PlayerBrain.new())
+	var rig := track(CameraRig.new()) as CameraRig
+	await _stand(w.player, Vector3(-18.0, 0, -1.5))
+	var foes := _foes(w, &"street_pair")
+	return {w = w, player = w.player, lock = ((w.player as Actor).brain as PlayerBrain).lock, rig = rig, foes = foes}
+
+
+func test_a_reset_lets_go_of_the_lock_and_the_lean_on_a_foe_it_takes_away_that_frame() -> void:
+	var held := await _held_world()
+	var foes: Array[Actor] = held.foes
+	assert_eq(foes.size(), 2, "(they stand)")
+	if foes.size() != 2:
+		return
+	var lock: LockOn = held.lock
+	var rig: CameraRig = held.rig
+	lock.target = foes[0]
+	rig.lock_target = foes[0]
+	_host(held.w).reset_all()
+	assert_true(not foes[0].is_inside_tree(), "the foe is out of the tree")
+	assert_true(is_instance_valid(foes[0]), "(and not yet freed: the frame has not ended)")
+	assert_true(lock.target == null, "his lock let go of it that frame")
+	assert_true(rig.lock_target == null, "and the camera's lean")
+
+
+func test_a_reset_lets_go_of_a_lock_on_a_foe_the_host_did_not_make() -> void:
+	# (the Collector and the Pack are made by other systems: the reset frees his lock whatever he holds)
+	var held := await _held_world()
+	var stranger := _actor(held.w.region, "res://data/actors/knuckle_1.tres", Vector3(-18.0, 0, 3.0), "Stranger")
+	var lock: LockOn = held.lock
+	var rig: CameraRig = held.rig
+	lock.target = stranger
+	rig.lock_target = stranger
+	_host(held.w).reset_all()
+	assert_true(stranger.is_inside_tree(), "(the stranger is not the host's: it stays)")
+	assert_true(lock.target == null, "his lock let go of it that frame")
+	assert_true(rig.lock_target == null, "and the camera's lean")
+
+
+func test_taking_an_encounter_away_lets_go_of_a_lock_on_one_of_its_foes_that_frame() -> void:
+	var held := await _held_world()
+	var foes: Array[Actor] = held.foes
+	assert_eq(foes.size(), 2, "(they stand)")
+	if foes.size() != 2:
+		return
+	var lock: LockOn = held.lock
+	var rig: CameraRig = held.rig
+	lock.target = foes[1]
+	rig.lock_target = foes[1]
+	_host(held.w)._remove(&"street_pair")
+	assert_true(not foes[1].is_inside_tree(), "the foe is out of the tree")
+	assert_true(lock.target == null, "his lock let go of it that frame")
+	assert_true(rig.lock_target == null, "and the camera's lean")
+
+
+func test_a_reset_ends_a_pair_and_stops_the_players_move_that_frame() -> void:
+	var held := await _held_world()
+	var foes: Array[Actor] = held.foes
+	assert_eq(foes.size(), 2, "(they stand)")
+	if foes.size() != 2:
+		return
+	var player: Actor = held.player
+	var grabber := foes[0]
+	grabber.set_brain(Brain.new())
+	foes[1].set_brain(Brain.new())
+	await _wait_until(func() -> bool: return not grabber.runner.busy(), 200)
+	player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(90.0)), grabber.global_position + Vector3(-1.2, 0, 0)))
+	await frames(2)
+	assert_true(grabber.start_paired(player, grabber.def.grab_pair), "the grab starts")
+	await frames(20)
+	assert_true(player.paired_with == grabber and player.runner.current != null, "he is held, in the move the grab gave him")
+	_host(held.w).reset_all()
+	assert_true(not grabber.is_inside_tree(), "the grabber is out of the tree")
+	assert_true(player.paired_with == null and player.pair == null, "no pair: it was ended that frame")
+	assert_true(player.runner.current == null, "and his move stopped that frame")
+
+
 # --- the reset, played in the real game ---
 
-func _main() -> Main:
+func _main(start := "new") -> Main:
 	Game.reset()
 	var main := (load(MAIN) as PackedScene).instantiate() as Main
 	main.save_dir = DIR
-	main.stretch_start = "new"
+	main.stretch_start = start
 	return track(main) as Main
 
 
@@ -576,6 +734,19 @@ func _wait_until(condition: Callable, limit: int) -> bool:
 			return true
 		await frames(1)
 	return condition.call()
+
+
+func test_the_game_continued_has_the_fallen_down_and_a_new_game_has_them_all_standing() -> void:
+	var saved := SaveData.new_game()
+	saved.fallen = [&"street_pair_0"] as Array[StringName]
+	assert_eq(SaveStore.new(DIR).write(saved), OK, "(a file with one foe down)")
+	var main := _main("continue")
+	await frames(30)
+	assert_eq(main.stretch.encounters.foes(&"street_pair").size(), 1, "the game continued: the one that fell is still down")
+	main.enter_stretch(true)
+	await frames(30)
+	assert_eq(main.stretch.encounters.foes(&"street_pair").size(), 2, "a new game: both stand")
+	assert_eq(main.stretch.data.fallen.size(), 0, "and nobody is down")
 
 
 func test_dying_locked_on_leaves_no_lock_no_lean_and_no_freed_foe() -> void:
