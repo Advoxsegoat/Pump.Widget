@@ -227,3 +227,42 @@ func test_the_pack_on_him_in_the_rack_walk_takes_the_fights_step() -> void:
 	assert_true(held["mean"] <= FIGHT_MEAN_MS, "the Pack: a physics step takes %.3f ms in the quietest stretch (%s, budget %.1f ms); %s" % [held["mean"], held["basis"], FIGHT_MEAN_MS, _meter.both()])
 	assert_true(held["p99"] <= FIGHT_P99_MS, "the Pack: the 99th percentile of a physics step is %.3f ms (%s, budget %.1f ms); %s" % [held["p99"], held["basis"], FIGHT_P99_MS, _meter.both()])
 	assert_true(held["max"] <= FIGHT_LONGEST_MS, "the Pack: the longest physics step takes %.3f ms (%s, budget %.1f ms): a hitch a player feels; %s" % [held["max"], held["basis"], FIGHT_LONGEST_MS, _meter.both()])
+
+
+# The alley round: the same fight with him standing in the middle of the alley, the surround (pass_range 1.4: the data's) in force.
+func test_the_pack_surrounding_him_in_the_middle_of_the_alley_takes_the_fights_step() -> void:
+	var main := await _stretch(false)
+	StretchQuiet.only(main, &"hands_pack")
+	main.player.stats.max_hp = 1.0e9
+	main.player.stats.hp = 1.0e9
+	# he stands in the middle of the alley (the Pack goes round him at the walls: the squad's looks at the nearer ranges, the passes)
+	main.player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(270.0)), Vector3(-14.0, 0.0, -22.5)))
+	main.player.set_brain(Brain.new())
+	var host := main.stretch.encounters
+	var guard := 0
+	while guard < 300 and host.foes(&"hands_pack").size() < 3:
+		await frames(1)
+		guard += 1
+	for foe in host.foes(&"hands_pack"):
+		(foe.brain as EnemyBrain).engage_now()
+	await frames(60)
+	_meter.attach(get_tree())
+	await frames(FIGHT_FRAMES)
+	await get_tree().process_frame
+	_meter.detach()
+	var alive := 0
+	var chains := 0
+	var squad := host.squad(&"hands_pack")
+	if squad != null:
+		chains = squad.chains
+	for foe in host.foes(&"hands_pack"):
+		alive += 0 if foe.dead else 1
+	var held := _meter.held()
+	_report("the Pack round him in the alley", held)
+	print("PERF the Pack round him in the middle of the alley: %s; %d chains; %d alive" % [_meter.both(), chains, alive])
+	assert_eq(alive, 3, "the three were still there at the end")
+	assert_true(chains >= 2, "they chained (%d chains)" % chains)
+	assert_true(held["count"] >= FIGHT_FRAMES, "timed %d physics steps" % held["count"])
+	assert_true(held["mean"] <= FIGHT_MEAN_MS, "the Pack: a physics step takes %.3f ms in the quietest stretch (%s, budget %.1f ms); %s" % [held["mean"], held["basis"], FIGHT_MEAN_MS, _meter.both()])
+	assert_true(held["p99"] <= FIGHT_P99_MS, "the Pack: the 99th percentile of a physics step is %.3f ms (%s, budget %.1f ms); %s" % [held["p99"], held["basis"], FIGHT_P99_MS, _meter.both()])
+	assert_true(held["max"] <= FIGHT_LONGEST_MS, "the Pack: the longest physics step takes %.3f ms (%s, budget %.1f ms): a hitch a player feels; %s" % [held["max"], held["basis"], FIGHT_LONGEST_MS, _meter.both()])

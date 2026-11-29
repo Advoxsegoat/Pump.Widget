@@ -302,8 +302,8 @@ func _stand_round() -> bool:
 
 
 func test_the_engage_in_the_middle_of_the_alley() -> void:
-	await _alley_game(ALLEY, 5.5)
-	_save("pack_alley_surround", await _tiles(12, 10, WIDE, false), 3, 1.5)
+	await _alley_game(ALLEY, 7.0)
+	_save("pack_alley_surround", await _tiles(12, 20, WIDE, false), 3, 1.5)
 	assert_true(_stand_round(), "(at the end the three stand at their spots)")
 
 
