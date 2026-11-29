@@ -298,6 +298,9 @@ func test_no_flat_tone_on_a_roof_fills_more_than_six_percent_of_the_frame() -> v
 	var main := track((load(MAIN) as PackedScene).instantiate()) as Main
 	await frames(5)
 	main.enter_stretch()
+	# The roofs are measured with everything else in the region painted green over several frames: a foe of the town that streaming takes
+	# away between the painting and the putting back is a freed mesh in that list, and one left standing is neither roof nor green.
+	StretchQuiet.empty(main)
 	var region := main.region
 	var foe := (load("res://actors/actor.tscn") as PackedScene).instantiate() as Actor
 	foe.def = load(FOE) as ActorDef
