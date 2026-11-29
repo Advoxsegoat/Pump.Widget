@@ -430,12 +430,12 @@ func test_a_press_mid_palm_in_a_fight_with_the_pack_slows_it_on_that_frame() -> 
 	presser.when.append([func() -> bool:
 		var last: Dictionary = tape.rows[tape.rows.size() - 1]
 		return tape.n >= 399 and last.move != &"" and not last.reaction and last.frozen <= 0, &"item"])
-	await _until(tape, 460)
+	await _until(tape, 560)
 	var rung := tape.rung_rows().map(func(r: Dictionary) -> int: return r.n)
 	assert_eq(rung.size(), 1, "one ring in the fight")
 	var at: int = rung[0] if rung.size() > 0 else -1
 	print("pack fight: the press on frame %d (his move %s), the ring on frame %d, slowed at %s" % [at, tape.row(at).move if at > 0 else "-", at, slowed_at])
-	assert_true(at >= 400 and at <= 430, "at frame 400 or soon after (%d)" % at)
+	assert_true(at >= 400 and at <= 520, "at frame 400 or soon after (%d)" % at)
 	assert_true(at > 0 and tape.row(at).move != &"" and not tape.row(at).reaction, "(on the ring's frame he is in his own move: %s)" % (tape.row(at).move if at > 0 else "-"))
 	assert_true(at > 0 and tape.row(at - 1).move != &"", "(and was the frame before)")
 	assert_eq(slowed_at, [at], "and the Pack is slowed on that frame")

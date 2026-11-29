@@ -465,8 +465,8 @@ func test_the_notice_is_a_board_against_the_north_wall_facing_the_camera() -> vo
 		var box := sheet.global_transform * sheet.get_aabb()
 		assert_true(absf(box.size.x - 0.6) <= 0.1 and absf(box.size.y - 0.8) <= 0.1, "the sheet is about 0.6 x 0.8 m (%.2f x %.2f)" % [box.size.x, box.size.y])
 		assert_true(absf(box.get_center().y - 1.3) <= 0.15, "its middle is about 1.3 m up (%.2f)" % box.get_center().y)
-	var bars := board.find_children("Line*", "MeshInstance3D", true, false)
-	assert_true(bars.size() <= 3, "no more than three bars for lines (%d), and nothing that can be read" % bars.size())
+	assert_true(NoteBoard.BARS <= 3, "no more than three bars for lines (%d), and nothing that can be read" % NoteBoard.BARS)
+	assert_true(board.find_children("*", "MeshInstance3D", true, false).size() <= 2, "the board is two meshes: two draw calls")
 	# it faces south (+z, to the camera), and its back is within 0.3 m of the wall's face
 	assert_true(Vector3(0.0, 0.0, 1.0).distance_to(post.global_transform.basis.z) < 1e-3, "it faces south")
 	var space := main.region.get_world_3d().direct_space_state
