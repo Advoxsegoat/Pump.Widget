@@ -6,6 +6,8 @@
 script = ExtResource("1_def")
 id = &"hands_pack"
 title = "the Hand's Pack"
+chain_gap_frames = 60
+slowed_gap_frames = 120
 weakness = &"rose_bell"
 slowed_flag = &"pack_slowed"
 hint_notes = PackedStringArray("note_rack")

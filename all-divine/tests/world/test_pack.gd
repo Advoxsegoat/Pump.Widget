@@ -69,8 +69,10 @@ func test_the_pack_data_is_a_squad_of_three_tier_ii_knuckles_without_tokens() ->
 	assert_true(enc.squad != null and enc.squad.id == &"hands_pack", "the encounter names its squad")
 	var squad := _squad_def()
 	assert_true(squad != null, "the squad's data loads")
-	assert_eq(squad.chain_gap_frames, 36, "36 frames between one attack and the next")
-	assert_eq(squad.slowed_gap_frames, 72, "72 once the Bell has rung")
+	# The plan's 36 and 72 left a player who parries every blow with no time to turn between two blows (test_pack_parry.gd, and the report
+	# for what stops him: a parry holds the body 26 frames and a turn of 120 degrees takes 10): 60 and 120 are the numbers he gets through at.
+	assert_eq(squad.chain_gap_frames, 60, "60 frames between one attack and the next")
+	assert_eq(squad.slowed_gap_frames, 120, "120 once the Bell has rung: twice")
 	assert_eq(squad.falter_frames, 90, "a falter of 90 frames")
 	assert_eq(squad.slowed_flag, &"pack_slowed", "the flag the saved game keeps")
 	assert_eq(squad.weakness, &"rose_bell", "the Bell")

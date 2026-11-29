@@ -183,6 +183,11 @@ const FLANK_ARRIVE := 0.3
 const FLANK_LEAVE := 0.8
 const FLANK_JOG := 3.0
 const FLANK_EASE := 1.5
+## Going to its spot it turns aside from what a body could not walk a stride into, by the first of these (degrees) that is clear, and holds
+## that side for FLANK_STEER_HOLD physics frames; held up within FLANK_STUCK_NEAR metres of the spot it says so (`flank_blocked`).
+const FLANK_STEERS: Array[float] = [35.0, 70.0, 105.0]
+const FLANK_STEER_HOLD := 20
+const FLANK_STUCK_NEAR := 1.2
 ## A ball asked about a spot is lifted this far (metres) so that the floor under it is not what it touches.
 const SLOT_LIFT := 0.15
 
@@ -252,6 +257,8 @@ var _pivoting := false  # a foe with a post has just engaged and has not yet tur
 var _turning_home := 0.0  # seconds left that it faces home_facing
 var _alarm := false  # woken or alarmed: it engages on its next think, if it has a target
 var _flanking := false  # walking to its flank spot (see _flank)
+var _steer_side := 0.0  # which way (1 or -1) it is turning aside from a thing on the way to its spot, 0 for none (see _clear_way)
+var _steer_until := 0  # the physics frame until which it goes on turning that way
 var _slot_query: PhysicsShapeQueryParameters3D  # the ball slot_stands asks with, kept
 
 
@@ -578,9 +585,37 @@ func _flank(actor: Actor, intent: Intent, delta: float, to: Vector2, distance: f
 	var way := round_way * k_round + toward * k_in
 	if way.length() < 1e-3:
 		way = spot.normalized()
-	intent.move = way.normalized() * (JOG_PUSH if error > FLANK_JOG else WALK_PUSH)
+	intent.move = _clear_way(actor, way.normalized(), spot) * (JOG_PUSH if error > FLANK_JOG else WALK_PUSH)
 	if _watch_blocked(actor, intent, delta):
-		flank_blocked = true
+		_steer_until = 0
+		_steer_side = -_steer_side if _steer_side != 0.0 else 1.0  # the other way round the thing, first, next time
+		flank_blocked = flank_blocked or error <= FLANK_STUCK_NEAR
+
+
+# `way` (a unit vector, x and z) turned aside, if a body could not go a stride along it, to the nearest of FLANK_STEERS degrees either way
+# that it could, the side toward `spot` first (the side it was going round last, while FLANK_STEER_HOLD frames last): it goes round a post
+# or a corner on the way to its place and does not press on it. With room all round, the way is as it was.
+func _clear_way(actor: Actor, way: Vector2, spot: Vector2) -> Vector2:
+	var frame := Engine.get_physics_frames()
+	if frame < _steer_until and _steer_side != 0.0:
+		for deg: float in FLANK_STEERS:
+			var kept := way.rotated(_steer_side * deg_to_rad(deg))
+			if _has_room(actor, kept):
+				return kept
+	if _has_room(actor, way):
+		_steer_side = 0.0
+		return way
+	var first := signf(way.cross(spot)) if _steer_side == 0.0 else _steer_side
+	if first == 0.0:
+		first = 1.0
+	for deg: float in FLANK_STEERS:
+		for side: float in [first, -first]:
+			var turned := way.rotated(side * deg_to_rad(deg))
+			if _has_room(actor, turned):
+				_steer_side = side
+				_steer_until = frame + FLANK_STEER_HOLD
+				return turned
+	return way
 
 
 # Sets the stick toward `heading` (swung by any re-angling), jogging while more than WALK_WITHIN from where it is going.

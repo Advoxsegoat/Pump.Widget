@@ -14,9 +14,11 @@ extends Node
 ##    ringed by members who stand and do not shuffle.
 ##  - The chain. The first member to choose an attack while no chain runs starts one: the others are told to choose (EnemyBrain.commit_at)
 ##    `i * gap()` frames later, in the order they stand round him from the first, clockwise. A member that cannot attack when its
-##    beat comes closes in and attacks when it can, or is passed over when the chain ends: when its last member has chosen, or
-##    `2 * gap() + 120` frames after it began. Then each member's own rest runs before another chain can start. His death, a scene or the
-##    encounter standing out drops it.
+##    beat comes closes in and attacks when it can, or is passed over when the chain ends: when its last member has begun its attack (a
+##    member that has chosen still has to come in from its place in the ring: ending at the choice let the next chain's first blow land
+##    on top of the last one's), or `2 * gap() + 120` frames after it began. Then every member rests `gap()` frames at least before it
+##    chooses again, so that no blow of the next chain lands on the tail of this one. His death, a scene or the encounter standing out
+##    drops it.
 ##  - The falter. `slow()` (what the Rose Bell does): from then on the gap is the slowed one, a chain under way is dropped, and every
 ##    living member falters (EnemyBrain.scatter) with a burst of petals on it, once and for good: the flag is set through the run.
 ##    After it the Pack is the Pack, three of them with this same squad.
@@ -45,6 +47,8 @@ const GIVE_ROOM := 0.5
 const KEEP_ROOM := 0.36
 ## A chain ends this many frames after `2 * gap()` at the latest.
 const CHAIN_SLACK := 120
+## Frames a member that has chosen is kept resting, each frame, while the chain runs.
+const HOLD_FRAMES := 2
 
 var def: SquadDef
 var run: StretchRun
@@ -66,6 +70,7 @@ var _looked_from := Vector2.INF  # where the target stood when it was
 var _chain: Array[Actor] = []
 var _chain_end := -1
 var _chosen := {}  # instance id -> true: the members of the chain that have chosen
+var _started := {}  # instance id -> true: the members of the chain that have begun their attack
 var _order: Array[Actor] = []  # the fighters in slot order
 
 
@@ -80,6 +85,7 @@ func attach(members: Array[Actor], squad_def: SquadDef, for_run: StretchRun) -> 
 		var brain := member.brain as EnemyBrain
 		if brain != null:
 			brain.attack_chosen.connect(_on_chosen.bind(member))
+		member.runner.move_started.connect(_on_move_started.bind(member))
 
 
 ## The frames between one member's attack and the next one's start in a chain, now.
@@ -196,8 +202,13 @@ func _physics_process(_delta: float) -> void:
 		_look(false)
 	for member in _fighters:
 		(member.brain as EnemyBrain).flank_angle = _given.get(member.get_instance_id(), NAN)
-	if _chain_end >= 0 and Game.play_frames >= _chain_end:
-		_end_chain()
+	if _chain_end >= 0:
+		# A member that has chosen waits out the chain: its own rest and cooldown would let it throw a second blow among the others'.
+		for member in _chain:
+			if is_instance_valid(member) and _chosen.has(member.get_instance_id()) and member.brain is EnemyBrain:
+				(member.brain as EnemyBrain).rest_for(HOLD_FRAMES / float(Engine.physics_ticks_per_second))
+		if Game.play_frames >= _chain_end:
+			_end_chain(true)
 
 
 # --- the formation ---
@@ -372,14 +383,21 @@ func _on_chosen(member: Actor) -> void:
 		return
 	if _chain_end >= 0:
 		_chosen[member.get_instance_id()] = true
-		for each in _chain:
-			if is_instance_valid(each) and not each.dead and not _chosen.has(each.get_instance_id()):
-				return
-		_end_chain()  # the last has chosen
 		return
 	if _fighters.size() < 2 or not _fighters.has(member) or _target == null:
 		return
 	_begin_chain(member)
+
+
+# A member began a move: the chain is over when the last member of it has begun its attack.
+func _on_move_started(move: MoveData, member: Actor) -> void:
+	if _chain_end < 0 or move.kind != MoveData.Kind.ATTACK or not _chosen.has(member.get_instance_id()):
+		return
+	_started[member.get_instance_id()] = true
+	for each in _chain:
+		if is_instance_valid(each) and not each.dead and not _started.has(each.get_instance_id()):
+			return
+	_end_chain(true)
 
 
 # The chain begins with `first`: the others choose `i * gap()` frames after it, in the order they stand round him from it, clockwise (the
@@ -397,6 +415,7 @@ func _begin_chain(first: Actor) -> void:
 	_chain = [first]
 	_chain.append_array(others)
 	_chosen = {first.get_instance_id(): true}
+	_started.clear()
 	for i in range(1, _chain.size()):
 		var brain := _chain[i].brain as EnemyBrain
 		brain.commit_at = now + i * gap()
@@ -404,13 +423,18 @@ func _begin_chain(first: Actor) -> void:
 	_chain_end = now + 2 * gap() + CHAIN_SLACK
 
 
-# The chain is over (done, timed out or dropped): nobody is told to choose any more.
-func _end_chain() -> void:
+# The chain is over (done, timed out or dropped): nobody is told to choose any more; with `rest`, every member rests `gap()` frames.
+func _end_chain(rest := false) -> void:
 	for member in _chain:
 		if is_instance_valid(member) and member.brain is EnemyBrain:
 			(member.brain as EnemyBrain).commit_at = -1
+	if rest:
+		for member in living():
+			if member.brain is EnemyBrain:
+				(member.brain as EnemyBrain).rest_for(float(gap()) / float(Engine.physics_ticks_per_second))
 	_chain.clear()
 	_chosen.clear()
+	_started.clear()
 	_chain_end = -1
 
 

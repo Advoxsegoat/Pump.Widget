@@ -66,6 +66,38 @@ static func yard(tc: TestCase, seed_number: int, player_brain: Brain, options :=
 	return {arena = arena, player = player, members = members, squad = over}
 
 
+## The Rack Walk of the real stretch with the Pack standing in from its encounter (the only one that stands: the others are left out of a
+## copy of the def), Abarax driven by `player_brain` at `at` facing `facing_deg` (a tough one unless `options.tough` is false), a started
+## run (no store) over `options.data` or a new game: {region, player, run, host, members, squad}. The Pack is at its posts, asleep to him
+## until it sees or hears him.
+static func rack_walk(tc: TestCase, seed_number: int, player_brain: Brain, at: Vector3, facing_deg := 90.0, options := {}) -> Dictionary:
+	Game.reset()
+	Game.change(Game.State.PLAY)
+	StretchRun.start_seed(seed_number)
+	var region := tc.track((load(BILIBARA) as PackedScene).instantiate()) as Region
+	var def := (load(ABARAX) as ActorDef).duplicate() as ActorDef
+	if options.get("tough", true):
+		def.max_hp = 100000.0
+	var player := (load("res://actors/actor.tscn") as PackedScene).instantiate() as Actor
+	player.name = "Player"
+	player.def = def
+	player.set_brain(player_brain)
+	region.add_child(player)
+	await tc.frames(2)
+	var stretch := (Registry.fetch(&"stretch", &"bilibara") as StretchDef).duplicate() as StretchDef
+	var pack: Array[EncounterDef] = []
+	for enc in stretch.encounters:
+		if enc.id == SQUAD:
+			pack.append(enc)
+	stretch.encounters = pack
+	var data: SaveData = options.get("data", SaveData.new_game())
+	var run := StretchRun.start(region, player, stretch, null, data)
+	player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(facing_deg)), at))
+	await tc.frames(2)
+	var host := run.encounters
+	return {region = region, player = player, run = run, host = host, members = host.foes(SQUAD), squad = host.squad(SQUAD)}
+
+
 ## Takes the yard of `run` (from `yard`) away, so that its Pack does not go on fighting in the next one.
 static func free_yard(tc: TestCase, run: Dictionary) -> void:
 	(run.arena as Node).queue_free()
