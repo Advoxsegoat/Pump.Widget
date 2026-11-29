@@ -108,4 +108,7 @@
 80   world/test_pack.gd   # 40 s headless here, times two
 68   world/test_pack_feel.gd   # 34 s headless here, times two
 32   world/test_pack_parry.gd   # 16 s headless here, times two
-6    render/test_pack_strips.gd   # measured in a render shard (about 45 s: x1 weight guess)
+200  render/test_pack_strips.gd   # 100 s in a filtered render run here (seven tests), times two: an estimate
+100  render/test_interest_glint.gd   # 50 s in a filtered render run here, times two
+16   world/test_items_notes.gd   # 8 s headless here, times two
+16   replay/test_replay_stretch.gd   # 7 s headless here (three tests), times two

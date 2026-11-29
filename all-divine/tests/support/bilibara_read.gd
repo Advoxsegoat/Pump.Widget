@@ -358,6 +358,16 @@ func lay_pile(main: Main, at: Vector3, settle: int) -> void:
 	await t.frames(settle)
 
 
+## An interest glint (the one that marks the Bell and the notice) at `at` under the run, with `settle` frames for its particles (they are
+## made filled: started a lifetime ahead).
+func lay_glint(main: Main, at: Vector3, settle: int) -> Node3D:
+	var glint := (load("res://fx/interest_glint.tscn") as PackedScene).instantiate() as Node3D
+	main.stretch.add_child(glint)
+	glint.global_position += at  # (its own height above the ground is in the scene)
+	await t.frames(settle)
+	return glint
+
+
 func _write(path: String, text: String) -> void:
 	var full := ProjectSettings.globalize_path("res://").path_join(path)
 	DirAccess.make_dir_recursive_absolute(full.get_base_dir())
@@ -368,7 +378,7 @@ func _write(path: String, text: String) -> void:
 
 
 ## Measures the bodies at `positions` ([name, x, z]) in the stretch; writes the table to `out_text` and the sheet to `out_sheet`; returns the problems found.
-## `options`: `pile` (an offset from the tier I Knuckle's place, 2.4 m east of each position: a pile of petals lies there, as it does where a
+## `options`: `glint` (the same, an interest glint at that place: the Bell's and the notice's mark), `pile` (an offset from the tier I Knuckle's place, 2.4 m east of each position: a pile of petals lies there, as it does where a
 ## fighter fell, and `pile_settle` frames pass for its column to settle), `row_one_only` (only Abarax, a tier I and a tier III Knuckle: not the second row of bodies), `settle` (frames to wait after entering the stretch, so that a glow of petals has filled: it takes about 4 s), `head_only` (only
 ## the head's ring is held: beside a shrine the question is whether the glow hides a head), `strict_head` (a head ring under HEAD_RING_LEAST
 ## pixels is a problem line too: a body the glow hides reports a ring of 0 and would otherwise pass)).
@@ -394,6 +404,8 @@ func stretch(positions: Array, out_text: String, out_sheet: String, options: Dic
 	var shots: Array[Image] = []
 	for entry: Array in positions:
 		var at := Vector3(entry[1], 0.0, entry[2])
+		if options.has("glint"):
+			await lay_glint(main, at + Vector3(2.4, 0.0, 0.0) + (options["glint"] as Vector3), 6)
 		if options.has("pile"):
 			await lay_pile(main, at + Vector3(2.4, 0.0, 0.0) + (options["pile"] as Vector3), int(options.get("pile_settle", PILE_FILLS)))
 		var seen := {}

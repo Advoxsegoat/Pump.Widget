@@ -227,6 +227,94 @@ func test_pressing_item_with_nothing_held_does_nothing() -> void:
 	assert_eq(main.player.runner.current, null, "and no move: it never takes control")
 
 
+func _game_with_bell(start: Vector3) -> Main:
+	var data := SaveData.new_game()
+	data.add_item(&"rose_bell")
+	data.memory.set_flag(&"taken:rose_bell")
+	assert_eq(SaveStore.new(DIR).write(data), OK, "(the saved game holds the Bell)")
+	return await _game(start)
+
+
+func test_a_ring_is_seen_and_heard_and_the_control_is_back_that_frame() -> void:
+	var main := await _game_with_bell(Vector3(0.0, 0.0, 0.0))
+	var player := main.player
+	assert_true(main.stretch.data.has_item(&"rose_bell"), "(he holds the Bell)")
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	var rung := -1
+	for i in 4:
+		await frames(1)
+		if Sfx.last_played().has(&"rose_bell"):
+			rung = i
+			break
+	assert_true(rung >= 0, "the cue plays on the press (frame %d after it)" % rung)
+	InputFeed.release()
+	var rings := get_tree().get_nodes_in_group(GroundWave.GROUP)
+	assert_eq(rings.size(), 1, "a ring spreads on the ground")
+	if rings.size() == 1:
+		var ring := rings[0] as GroundWave
+		assert_true(ring.max_radius >= 4.0, "wide enough to be seen (%.1f m)" % ring.max_radius)
+		assert_vec_near(Vector3(ring.global_position.x, 0.0, ring.global_position.z), Vector3(player.global_position.x, 0.0, player.global_position.z), 0.05, "from his feet")
+	assert_eq(player.runner.current, null, "the ring takes no clip")
+	assert_eq(player.frozen, 0, "and holds him no frame")
+	# the control is back on the frame: a palm pressed on the next frame starts its move at once
+	InputFeed.apply({"pressed": PackedStringArray([&"palm"])})
+	var began := -1
+	for i in 4:
+		await frames(1)
+		if player.runner.current != null:
+			began = i
+			break
+	InputFeed.release()
+	assert_true(began >= 0 and began <= 2, "a palm pressed the frame after the ring starts at once (frame %d)" % began)
+
+
+func test_a_ring_with_a_foe_on_him_works_the_same() -> void:
+	var main := await _game_with_bell(Vector3(0.0, 0.0, 0.0))
+	var foe := (load("res://actors/actor.tscn") as PackedScene).instantiate() as Actor
+	foe.def = load("res://data/actors/knuckle_1.tres") as ActorDef
+	main.region.add_child(foe)
+	foe.place(Transform3D(Basis(), Vector3(1.0, 0.0, 1.5)))
+	await frames(10)
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	var rung := false
+	for i in 4:
+		await frames(1)
+		rung = rung or Sfx.last_played().has(&"rose_bell")
+	InputFeed.release()
+	assert_true(rung, "nothing is refused with a foe on him")
+
+
+func test_a_man_reading_the_notice_wakes_nobody() -> void:
+	# The real town: every encounter at its post (no StretchQuiet). He stands at the notice for 300 frames.
+	Game.reset()
+	Game.change(Game.State.PLAY)
+	var main := (load(MAIN) as PackedScene).instantiate() as Main
+	main.save_dir = DIR
+	main.stretch_start = "new"
+	track(main)
+	await frames(3)
+	main.player.place(Transform3D(Basis(Vector3.UP, PI), NOTICE + Vector3(0.0, 0.0, 0.6)))
+	main.camera_rig.snap_now()
+	await frames(5)
+	var standing := 0
+	var woke := []
+	for f in 300:
+		await frames(1)
+		for node in get_tree().get_nodes_in_group(Actor.GROUP):
+			var foe := node as Actor
+			if foe == null or foe == main.player or foe.def == null or foe.def.team == main.player.def.team:
+				continue
+			var brain := foe.brain as EnemyBrain
+			if f == 0:
+				standing += 1
+			if brain != null and brain.mode != EnemyBrain.Mode.IDLE and not brain.asleep:
+				woke.append("%s at frame %d (%s)" % [foe.name, f, brain.mode])
+	assert_true(standing >= 1, "(foes stand in near him: %d)" % standing)
+	await _press(&"interact")
+	assert_eq(_hud(main).note_lines().size(), 3, "(he reads the notice)")
+	assert_eq(woke, [], "no foe notices a man reading the notice")
+
+
 # --- the places and the words ---
 
 func test_the_bell_and_the_notice_are_standing_ground_and_the_bell_is_off_the_path() -> void:

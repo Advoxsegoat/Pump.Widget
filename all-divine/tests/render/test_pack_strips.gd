@@ -10,6 +10,13 @@ extends TestCase
 ##   pack_chain.png    its first chain on a player who parries every blow: the three take their places, then one blow after another a beat apart
 ##   pack_falter.png   the same, and a test calls slow() (the Bell's ring): each is rocked where it stands, is held back, then they come again
 ##   pack_wall.png     him against the alley's north wall: the Pack in 2.4 m between him and the wall's other side
+##
+## Part 2 (the Bell, the notice and the look; whole pictures of the 640 x 360 at x2 unless it says):
+##   pack_round.png    the Pack engaged round him on the Rack Walk: do the three read as three
+##   bell_corner.png   the Bell's corner of alcove B with its glint, him standing where he takes it
+##   notice.png        the notice at the Rack Walk's entrance with its glint
+##   ring_strip.png    a ring in the middle of a fight: the rose ring on the ground, the bursts, the stagger (a frame every 5 frames)
+##   ring_return.png   the same fight after the ring: they hold back, then come back as the Pack (a frame every 16 frames)
 
 const MAIN := "res://main/main.tscn"
 const OUT := "out/story"
@@ -143,3 +150,80 @@ func test_him_against_the_alleys_north_wall() -> void:
 		(m.brain as EnemyBrain).engage_now()
 	await frames(100)
 	_save("pack_wall", await _tiles(12, 10, WIDE, false), 3, 1.5)
+
+
+# --- Part 2: the Bell, the notice and the look ---
+
+# `_game` with the Bell in his hands.
+func _game_with_bell(start: Vector3, facing_deg: float) -> void:
+	await _game(start, facing_deg)
+	main.stretch.data.add_item(&"rose_bell")
+
+
+func _press_item() -> void:
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	await frames(1)
+	InputFeed.release()
+
+
+func test_the_pack_round_him_on_the_rack_walk_reads_as_three() -> void:
+	await _game(Vector3(-11.0, 0, -22.5), 270.0)
+	main.player.set_brain(ParryBot.new())
+	for m in _pack():
+		(m.brain as EnemyBrain).engage_now()
+	var squad := main.stretch.encounters.squad(&"hands_pack")
+	var guard := 0
+	while guard < 900 and not squad.chain_running():
+		await frames(1)
+		guard += 1
+	assert_true(squad.chain_running(), "they are on him (%d frames)" % guard)
+	await frames(20)
+	_save("pack_round", [await _crop(WHOLE, false)], 1, 2.0)
+
+
+func test_the_bells_corner_and_the_notice_with_their_glints() -> void:
+	await _game(Vector3(35.5, 0, -35.0), 90.0)
+	main.player.stats.hp = main.player.stats.max_hp
+	await frames(60)
+	_save("bell_corner", [await _crop(WHOLE, false)], 1, 2.0)
+	# the notice from 4 m west of it (at his feet its glint is behind his body)
+	main.player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(90.0)), Vector3(17.0, 0, -21.0)))
+	main.camera_rig.snap_now()
+	await frames(60)
+	_save("notice", [await _crop(WHOLE, false)], 1, 2.0)
+
+
+func test_a_ring_in_the_middle_of_a_fight() -> void:
+	await _game_with_bell(Vector3(-11.0, 0, -22.5), 270.0)
+	main.player.set_brain(ParryBot.new())
+	for m in _pack():
+		(m.brain as EnemyBrain).engage_now()
+	await frames(220)
+	var squad := main.stretch.encounters.squad(&"hands_pack")
+	assert_false(squad.is_slowed(), "(the Pack is not slowed yet)")
+	# the press is the interactor's: it works when he is in no move, so the parrying hands let go until his is over (as a player's would)
+	main.player.set_brain(Brain.new())
+	for i in 60:
+		if main.player.runner.current == null and main.player.frozen <= 0:
+			break
+		await frames(1)
+	var before: Array[Vector3] = []
+	for m in _pack():
+		before.append(m.global_position)
+	var tiles: Array[Image] = [await _crop(CLOSE, true)]
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	var rung := false
+	for i in 3:
+		await frames(1)
+		rung = rung or Sfx.last_played().has(&"rose_bell")
+	InputFeed.release()
+	assert_true(rung, "the ring rang")
+	tiles.append_array(await _tiles(10, 5, CLOSE, true))
+	_save("ring_strip", tiles, 4, 2.0)
+	assert_true(squad.is_slowed(), "the ring slowed the Pack")
+	var worst := 0.0
+	var members := _pack()
+	for i in members.size():
+		worst = maxf(worst, Vector2(members[i].global_position.x - before[i].x, members[i].global_position.z - before[i].z).length())
+	print("PACK ring strip: the furthest a member stood from where it was at the ring after about 50 frames: %.2f m" % worst)
+	_save("ring_return", await _tiles(12, 16, CLOSE, true), 4, 2.0)

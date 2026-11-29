@@ -344,6 +344,144 @@ func test_the_ring_staggers_the_pack_where_it_stands_and_then_they_fight_as_the_
 		assert_true((m.brain as EnemyBrain).def.ignores_tokens, "%s's brain is the pack's" % m.name)
 
 
+# --- the Bell's press: the item button on a run (Interactor -> StretchRun.use_item) ---
+
+func _bell_data() -> SaveData:
+	var data := SaveData.new_game()
+	data.add_item(&"rose_bell")
+	return data
+
+
+# One press of `item`, and the frame it is read on.
+func _press_item() -> void:
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	await frames(1)
+	InputFeed.release()
+	await frames(1)
+
+
+func test_the_first_ring_slows_and_staggers_the_pack_and_a_later_ring_only_sounds_and_shows() -> void:
+	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0, {data = _bell_data()})
+	var run: StretchRun = w.run
+	var squad: Squad = w.squad
+	var members: Array[Actor] = w.members
+	var changed := []
+	var said := []
+	var slowed := [0]
+	run.world_changed.connect(func(flag: StringName) -> void: changed.append(flag))
+	run.said.connect(func(text: String) -> void: said.append(text))
+	squad.slowed.connect(func() -> void: slowed[0] += 1)
+	assert_true(await _until_engaged(members), "(the three fight him)")
+	await frames(60)
+	assert_eq(squad.gap(), 60, "(the first beat)")
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	var rung := -1
+	for i in 4:
+		await frames(1)
+		if Sfx.last_played().has(&"rose_bell"):
+			rung = i
+			break
+	assert_true(rung >= 0, "one press of the item button rings the Bell: its cue sounds (%d)" % rung)
+	InputFeed.release()
+	assert_eq(slowed[0], 1, "the Pack is slowed once")
+	assert_eq(changed, [&"pack_slowed"], "the flag is set and the world changed once")
+	assert_eq(squad.gap(), 120, "the beat is the slowed one")
+	assert_eq(said, ["The Pack falters."], "the Hud is told once: The Pack falters.")
+	assert_eq(get_tree().get_nodes_in_group(GroundWave.GROUP).size(), 1, "a ring spreads on the ground from his feet")
+	for m in members:
+		assert_true(m.runner.current != null and m.runner.current.kind == MoveData.Kind.REACTION, "%s is staggered" % m.name)
+	await frames(70)
+	await _press_item()
+	assert_eq([slowed[0], changed.size(), said.size()], [1, 1, 1], "a later ring slows nothing, changes nothing and says nothing")
+	await PackStage.free_walk(self, w)
+
+
+func test_a_later_ring_has_its_cue_and_its_ring_and_nothing_more() -> void:
+	var data := _bell_data()
+	data.memory.set_flag(&"pack_slowed")
+	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0, {data = data})
+	var run: StretchRun = w.run
+	var changed := []
+	run.world_changed.connect(func(flag: StringName) -> void: changed.append(flag))
+	assert_true(await _until_engaged(w.members), "(the three fight him)")
+	await frames(40)
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	var rung := false
+	for i in 4:
+		await frames(1)
+		rung = rung or Sfx.last_played().has(&"rose_bell")
+	InputFeed.release()
+	assert_true(rung, "the cue sounds")
+	assert_eq(get_tree().get_nodes_in_group(GroundWave.GROUP).size(), 1, "and the ring is seen")
+	assert_eq(changed, [], "but nothing changes")
+	assert_eq((w.squad as Squad).gap(), 120, "(still the slowed beat)")
+	await PackStage.free_walk(self, w)
+
+
+func test_the_bell_does_nothing_to_a_pack_asleep_or_out_of_reach_and_nothing_with_no_bell_held() -> void:
+	# asleep: he stands 18 m from the nearest post, the Pack has not seen him
+	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(0.0, 0, -22.5), 270.0, {data = _bell_data()})
+	var squad: Squad = w.squad
+	assert_false(squad.awake(), "(the Pack is asleep to him)")
+	await _press_item()
+	assert_false(squad.is_slowed(), "asleep: it is not slowed")
+	assert_false((w.run as StretchRun).flag(&"pack_slowed"), "and no flag is set")
+	await PackStage.free_walk(self, w)
+	# out of reach: awake, but 17 m or more from the nearest of them
+	var far: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(0.0, 0, -22.5), 270.0, {data = _bell_data()})
+	var far_squad: Squad = far.squad
+	for m in far.members:
+		(m.brain as EnemyBrain).engage_now()
+	await frames(2)
+	assert_true(far_squad.awake() and not far_squad.near(far.player.global_position), "(awake, and 17 m or more off)")
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	var rung := false
+	for i in 3:
+		await frames(1)
+		rung = rung or Sfx.last_played().has(&"rose_bell")
+	InputFeed.release()
+	assert_true(rung, "out of reach the cue still sounds")
+	assert_false(far_squad.is_slowed(), "but it is not slowed")
+	await PackStage.free_walk(self, far)
+	# no Bell: nothing at all
+	var bare: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0)
+	assert_true(await _until_engaged(bare.members), "(the three fight him)")
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	var cue := false
+	for i in 3:
+		await frames(1)
+		cue = cue or Sfx.last_played().has(&"rose_bell")
+	InputFeed.release()
+	assert_false(cue, "no Bell held: no cue")
+	assert_false((bare.squad as Squad).is_slowed(), "no effect")
+	assert_eq(get_tree().get_nodes_in_group(GroundWave.GROUP).size(), 0, "no ring")
+	await PackStage.free_walk(self, bare)
+
+
+func test_a_ring_is_at_most_one_each_60_play_frames() -> void:
+	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0, {data = _bell_data()})
+	var cues := [0]
+	var count_cue := func() -> void:
+		cues[0] += Sfx.last_played().count(&"rose_bell")
+	await frames(3)
+	for round in 2:
+		InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+		for i in 3:
+			await frames(1)
+			count_cue.call()
+		InputFeed.release()
+		await frames(1)
+	assert_eq(cues[0], 1, "two presses within 60 frames ring once")
+	await frames(70)
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	for i in 3:
+		await frames(1)
+		count_cue.call()
+	InputFeed.release()
+	assert_eq(cues[0], 2, "and one after the 60 frames rings again")
+	await PackStage.free_walk(self, w)
+
+
 func test_a_slowed_pack_is_still_the_pack_after_a_rest_a_death_and_a_load() -> void:
 	var store := SaveStore.new(DIR)
 	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0, {store = store})

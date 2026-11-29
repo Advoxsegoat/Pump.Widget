@@ -108,3 +108,97 @@ func test_a_recording_made_in_the_stretch_is_refused_without_its_hash() -> void:
 	rec.hashes.clear()
 	ResourceSaver.save(rec, FILE)
 	assert_true(Main.replay_refusal(FILE).contains("hash"), "emptied of its hashes it is refused: %s" % Main.replay_refusal(FILE))
+
+
+# --- Task 6: the Bell ---
+
+## Does things to the world at counted physics frames, the same way in a recording and in its replay (a teleport is not a button: neither
+## a recorder nor a replayer holds it, so the test makes it at the same frame of both).
+class Stager extends Node:
+	var main: Main
+	var steps: Array = []  # [frame, Callable]
+	var _n := 0
+
+	func _physics_process(_delta: float) -> void:
+		_n += 1
+		for step: Array in steps:
+			if step[0] == _n:
+				(step[1] as Callable).call()
+
+
+func _stage(main: Main) -> Stager:
+	var stager := Stager.new()
+	stager.main = main
+	var pack_at := Transform3D(Basis(Vector3.UP, deg_to_rad(270.0)), Vector3(-11.0, 0, -22.5))
+	var bell_at := Transform3D(Basis(Vector3.UP, PI), Vector3(36.7, 0, -35.9))
+	stager.steps = [
+		[240, func() -> void: main.player.place(bell_at)],
+		[300, func() -> void: main.player.place(pack_at)],
+	]
+	return stager
+
+
+# The hands of the session: fight the Pack with palms, take the Bell, come back to the Pack and ring.
+func _bell_hands() -> Array:
+	return [
+		{"frames": 100}, {"frames": 1, "press": [&"palm"]}, {"frames": 29}, {"frames": 1, "press": [&"palm"]}, {"frames": 29},
+		{"frames": 1, "press": [&"palm"]}, {"frames": 79},
+		{"frames": 35}, {"frames": 1, "press": [&"interact"]},
+		{"frames": 24},
+		{"frames": 260},
+		{"frames": 1, "press": [&"item"]},
+		{"frames": 30}, {"frames": 1, "press": [&"palm"]}, {"frames": 40}, {"frames": 1, "press": [&"palm"]}, {"frames": 150},
+	]
+
+
+func _bell_main() -> Main:
+	var main := _main()
+	await frames(3)
+	StretchQuiet.only(main, &"hands_pack")
+	main.player.stats.max_hp = 1.0e9
+	main.player.stats.hp = 1.0e9
+	main.player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(270.0)), Vector3(-11.0, 0, -22.5)))
+	main.camera_rig.snap_now()
+	await frames(2)
+	return main
+
+
+func test_a_session_that_fights_the_pack_takes_the_bell_and_rings_it_replays_as_recorded() -> void:
+	var store := SaveStore.new(DIR)
+	var saved := SaveData.new_game()
+	saved.petals = 3
+	assert_eq(store.write(saved), OK)
+	assert_eq(store.write(saved), OK)
+	var before := _bytes()
+	StretchRun.start_seed(1)
+	var recorded := await _bell_main()
+	recorded.start_recording(FILE)
+	var stager := _stage(recorded)
+	recorded.add_child(stager)
+	var hands := track(ScriptedHands.new(_bell_hands()))
+	await frames(800)
+	hands.queue_free()
+	assert_eq(recorded.save_recording(), OK)
+	assert_true(recorded.stretch.data.has_item(&"rose_bell"), "(the session took the Bell)")
+	assert_true(recorded.stretch.flag(&"pack_slowed"), "(and rang it with the Pack awake and near: it slowed the Pack)")
+	var rec := ResourceLoader.load(FILE, "", ResourceLoader.CACHE_MODE_IGNORE) as InputRecording
+	assert_true(rec != null, "the recording was saved")
+	recorded.queue_free()
+	await frames(3)
+	InputFeed.release()
+	ResourceSaver.save(rec, FILE)
+	assert_eq(Main.replay_refusal(FILE), "", "and a replay of it is not refused")
+	StretchRun.start_seed(1)
+	var played := await _bell_main()
+	played.add_child(_stage(played))
+	var result := {done = false, diverged = false}
+	played.start_replay(rec)
+	played._replayer.finished.connect(func() -> void: result["done"] = true)
+	played._replayer.diverged.connect(func(_at: int, _recorded: int, _got: int) -> void: result["diverged"] = true)
+	while not result["done"] and not result["diverged"]:
+		await frames(1)
+	assert_false(result["diverged"], "the replay did not diverge")
+	assert_true(result["done"], "it finished")
+	assert_true(played.stretch.has_method("flag") and played.stretch.flag(&"pack_slowed"), "the replay slowed the Pack too")
+	assert_true(Main.end_is_compared(rec), "with a hash at its end to agree with: 'as recorded'")
+	assert_eq(_bytes(), before, "the player's save is byte for byte as it was")
