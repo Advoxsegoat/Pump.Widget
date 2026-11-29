@@ -262,6 +262,7 @@ var _flanking := false  # walking to its flank spot (see _flank)
 var _steer_side := 0.0  # which way (1 or -1) it is turning aside from a thing on the way to its spot, 0 for none (see _clear_way)
 var _steer_until := 0  # the physics frame until which it goes on turning that way
 var _slot_query: PhysicsShapeQueryParameters3D  # the ball slot_stands asks with, kept
+var _falter_until := -1  # the `Game.play_frames` before which it chooses no attack, held back by `falter` (-1: not held)
 
 
 func _init(brain_def: BrainDef, seed_value: int) -> void:
@@ -339,7 +340,7 @@ func _think(actor: Actor, delta: float) -> Intent:
 	_rest -= delta
 	if _go_round(actor, intent, delta):
 		return intent
-	if _plan == null and ((_rest <= 0.0 and _at_flank_spot(actor)) or _committed()):
+	if _plan == null and Game.play_frames >= _falter_until and ((_rest <= 0.0 and _at_flank_spot(actor)) or _committed()):
 		_choose(actor)
 	if _plan != null:
 		_close_in(actor, intent, delta)
@@ -408,6 +409,25 @@ func scatter(frames: int) -> void:
 	_back_off_due = false
 	mode = Mode.RETREATING
 	_retreat_left = (float(frames) + 0.5) / float(Engine.physics_ticks_per_second)
+
+
+## A squad's stagger (F3 systems Task 6, the Rose Bell's ring): it is rocked where it stands, not routed. Whatever it was planning or
+## throwing is off and its token is back, its commit is let go (its flank spot is the squad's to keep), the body shows its stagger on this
+## frame (the def's `stagger` reaction, whatever it was doing: as a blow that staggers it does, no posture or finisher is touched), and it
+## is held back for `frames` physics frames: it chooses no attack, and it does not back away after the stagger as a blow's would make it.
+## Then it fights again as its def says. One that is not fighting (idle, noticing) only lets go of its commit.
+func falter(frames: int) -> void:
+	commit_at = -1
+	if mode == Mode.IDLE or mode == Mode.NOTICING or _self == null:
+		return
+	_stand_down(_self)
+	_holding = &""
+	_backing = false
+	_back_off_due = false
+	_falter_until = Game.play_frames + frames
+	var reaction := StringName(_self.def.reactions.get(&"stagger", &""))
+	if reaction != &"" and Registry.ids(&"moves").has(String(reaction)):
+		_self.runner.start(Registry.fetch(&"moves", reaction) as MoveData)
 
 
 ## Whether the spot on the circle round its target at `angle` (a world yaw, as `flank_angle`) is ground for a body with `room` metres to
@@ -1613,6 +1633,8 @@ func _on_reaction(actor: Actor) -> void:
 	_stand_down(actor)
 	_holding = &""
 	var current := actor.runner.current.id
+	if Game.play_frames < _falter_until:
+		return  # a squad's stagger is held where it stands (falter)
 	for reaction in BACK_OFF_AFTER:
 		if actor.def.reactions.get(reaction, &"") == current:
 			_back_off_due = true

@@ -123,6 +123,63 @@ func test_scatter_stands_it_down_and_it_fights_again_after() -> void:
 	assert_true(attacked, "it attacks him again")
 
 
+func test_falter_staggers_it_where_it_stands_holds_it_back_and_then_it_fights_again() -> void:
+	# The ring of the Rose Bell is a stagger, not a rout (the owner: "it slows them does not get rid of them at all"): the body shows
+	# its reaction on the frame, the brain stands down without backing away, holds back for the frames it is given and attacks again.
+	var s: Dictionary = await _scene()
+	var brain: EnemyBrain = s.brain
+	var knuckle: Actor = s.knuckle
+	brain._rest = 0.0
+	var planned := false
+	for i in 300:
+		await frames(1)
+		if brain.plan() != null:
+			planned = true
+			break
+	assert_true(planned, "(it chose an attack)")
+	brain.flank_angle = 1.0
+	var posture := knuckle.stats.posture
+	var from := knuckle.global_position
+	var attacks := []
+	var reeled := []
+	knuckle.runner.move_started.connect(func(move: MoveData) -> void:
+		if move.kind == MoveData.Kind.ATTACK:
+			attacks.append(Game.play_frames - 0)
+		if move.id == &"posture_broken":
+			reeled.append(Game.play_frames))
+	var began := Game.play_frames
+	brain.falter(90)
+	assert_true(knuckle.runner.current != null and knuckle.runner.current.kind == MoveData.Kind.REACTION, "its reaction plays on the frame of the ring")
+	assert_true(brain.plan() == null, "a plan under way is off")
+	assert_eq(brain.mode, EnemyBrain.Mode.ENGAGED, "it stays in the fight: it does not turn and run")
+	assert_eq(brain.flank_angle, 1.0, "and keeps its place in the ring")
+	var worst := 0.0
+	for i in 88:
+		await frames(1)
+		worst = maxf(worst, _flat(knuckle.global_position, from))
+	assert_true(attacks.is_empty(), "it throws no blow for the 90 frames it is held back (%s)" % [attacks])
+	assert_true(worst <= 2.0, "and moves no more than 2 m from where it stood (%.2f m)" % worst)
+	assert_false(knuckle.is_in_group(Actor.FINISHABLE_GROUP), "the ring does not make it finishable")
+	assert_true(reeled.is_empty() and knuckle.stats.posture >= posture, "nor break its posture (%.1f of %.1f)" % [knuckle.stats.posture, posture])
+	var attacked := -1
+	for i in 600:
+		await frames(1)
+		if not attacks.is_empty():
+			attacked = Game.play_frames - began
+			break
+	assert_true(attacked >= 90, "its first blow after the ring comes no sooner than frame 90 (%d)" % attacked)
+	assert_true(attacked <= 300, "and it does come: it fights again as its def says (%d)" % attacked)
+
+
+func test_falter_in_a_fight_that_has_not_begun_does_nothing_but_let_go() -> void:
+	var brain := EnemyBrain.new(load(BRAIN) as BrainDef, 1)
+	brain.flank_angle = 1.0
+	brain.commit_at = 5
+	brain.falter(90)
+	assert_eq(brain.mode, EnemyBrain.Mode.IDLE, "an idle one is not woken by it")
+	assert_eq(brain.commit_at, -1, "its commit is let go")
+
+
 func test_a_scattered_foe_with_a_home_is_not_sent_home_by_it() -> void:
 	var s: Dictionary = await _scene()
 	var brain: EnemyBrain = s.brain

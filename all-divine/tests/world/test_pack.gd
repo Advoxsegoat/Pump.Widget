@@ -235,8 +235,8 @@ func test_slowing_the_pack_slows_it_once_and_it_stays_the_pack() -> void:
 	await frames(2)
 	for m in members:
 		var brain := m.brain as EnemyBrain
-		assert_eq(brain.mode, EnemyBrain.Mode.RETREATING, "%s stands down and backs off within 2 frames" % m.name)
-		assert_true(brain.plan() == null and is_nan(brain.flank_angle) and brain.commit_at == -1, "%s has no plan, no slot, no commit" % m.name)
+		assert_eq(brain.mode, EnemyBrain.Mode.ENGAGED, "%s stands down within 2 frames, in the fight (a stagger, not a rout)" % m.name)
+		assert_true(brain.plan() == null and brain.commit_at == -1, "%s has no plan and no commit" % m.name)
 	assert_false(squad.slow(), "a second slowing is no news")
 	assert_eq([said[0], changed.size()], [1, 1], "and says and changes nothing")
 	await frames(150)
@@ -245,13 +245,103 @@ func test_slowing_the_pack_slows_it_once_and_it_stays_the_pack() -> void:
 	assert_true(host.squad(&"hands_pack") == squad, "of the same squad")
 	for m in members:
 		assert_true((m.brain as EnemyBrain).def.ignores_tokens, "%s's brain is the pack's still: no tokens" % m.name)
-		assert_true((m.brain as EnemyBrain).mode != EnemyBrain.Mode.IDLE and (m.brain as EnemyBrain).mode != EnemyBrain.Mode.RETREATING, "%s fights again" % m.name)
+		assert_true((m.brain as EnemyBrain).mode != EnemyBrain.Mode.IDLE and (m.brain as EnemyBrain).mode != EnemyBrain.Mode.RETREATING, "%s fights" % m.name)
 	await frames(240)
 	var slots := 0
 	for m in members:
 		slots += 0 if is_nan(squad.slot_of(m)) else 1
 	assert_eq(slots, 3, "and each has its place round him again")
 	await PackStage.free_walk(self, w)
+
+
+const MAIN := "res://main/main.tscn"
+
+
+# The game's scene with a new game in the stretch and the Pack its only encounter; he stands at `start` facing `facing_deg` (a tough one).
+func _main_game(start: Vector3, facing_deg: float) -> Main:
+	Game.reset()
+	Game.change(Game.State.PLAY)
+	StretchRun.start_seed(1)
+	var main := (load(MAIN) as PackedScene).instantiate() as Main
+	main.save_dir = DIR
+	main.stretch_start = "new"
+	track(main)
+	await frames(3)
+	StretchQuiet.only(main, &"hands_pack")
+	main.player.stats.max_hp = 1.0e9
+	main.player.stats.hp = 1.0e9
+	main.player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(facing_deg)), start))
+	main.camera_rig.snap_now()
+	await frames(30)  # (a foe is made on each play frame once he is within reach)
+	return main
+
+
+func test_the_ring_staggers_the_pack_where_it_stands_and_then_they_fight_as_the_pack() -> void:
+	# The owner's word: "it slows them does not get rid of them at all". Each living member shows a reaction on the frame of the ring and
+	# wears the petal burst, holds back for falter_frames without attacking, moves no more than 2 m, stays in the picture if it was in it,
+	# is not made finishable or posture-broken, and then fights again as the Pack.
+	var main := await _main_game(Vector3(-11.0, 0, -22.5), 270.0)
+	var host := main.stretch.encounters
+	var squad := host.squad(&"hands_pack")
+	var members: Array[Actor] = host.foes(&"hands_pack")
+	for m in members:
+		(m.brain as EnemyBrain).engage_now()
+	assert_true(await _until_engaged(members), "(the three fight him)")
+	await frames(200)
+	var from := {}
+	var posture := {}
+	var inside := {}
+	for m in members:
+		from[m.name] = m.global_position
+		posture[m.name] = m.stats.posture
+		inside[m.name] = PackStage.picture_gap(main, m.global_position) <= 0.0
+	var in_picture := 0
+	for m in members:
+		in_picture += 1 if inside[m.name] else 0
+	assert_true(in_picture >= 2, "(at least two of them are in the picture when it rings: %d)" % in_picture)
+	var bursts := {}
+	var attacks := {}
+	var reeled := {}
+	for m in members:
+		bursts[m.name] = 0
+		attacks[m.name] = 0
+		reeled[m.name] = 0
+		(m.get_node(^"ActorFx") as ActorFx).shown.connect(func(id: StringName, _node: Node3D) -> void:
+			bursts[m.name] += 1 if id == &"petal_burst" else 0)
+		m.runner.move_started.connect(func(move: MoveData) -> void:
+			attacks[m.name] += 1 if move.kind == MoveData.Kind.ATTACK else 0
+			reeled[m.name] += 1 if move.id == &"posture_broken" else 0)
+	var chains := squad.chains
+	assert_true(squad.slow(), "the ring slows the Pack")
+	for m in members:
+		assert_true(m.runner.current != null and m.runner.current.kind == MoveData.Kind.REACTION, "%s shows a reaction on the frame of the ring" % m.name)
+		assert_eq(bursts[m.name], 1, "%s wears the petal burst" % m.name)
+	var worst := {}
+	var out_of := []
+	for f in squad.def.falter_frames - 2:
+		await frames(1)
+		for m in members:
+			worst[m.name] = maxf(float(worst.get(m.name, 0.0)), Vector2(m.global_position.x - from[m.name].x, m.global_position.z - from[m.name].z).length())
+			if inside[m.name] and PackStage.picture_gap(main, m.global_position) > 0.0:
+				out_of.append("%s at frame %d" % [m.name, f])
+	assert_true(out_of.is_empty(), "no member that was in the picture leaves it (%s)" % [out_of])
+	for m in members:
+		assert_eq(attacks[m.name], 0, "%s attacks nobody for the %d frames of the falter" % [m.name, squad.def.falter_frames])
+		assert_true(float(worst[m.name]) <= 2.0, "%s moves no more than 2 m from where it stood (%.2f m)" % [m.name, float(worst[m.name])])
+		assert_false(m.is_in_group(Actor.FINISHABLE_GROUP), "%s is not made finishable" % m.name)
+		assert_true(reeled[m.name] == 0 and m.stats.posture >= float(posture[m.name]), "%s's posture is not broken (%.1f of %.1f)" % [m.name, m.stats.posture, float(posture[m.name])])
+	var fought := 0
+	for f in 600:
+		await frames(1)
+		fought = members.filter(func(m: Actor) -> bool: return attacks[m.name] > 0).size()
+		if fought == 3:
+			break
+	assert_eq(fought, 3, "then all three fight again: each throws a blow")
+	assert_true(squad.chains > chains, "as a chain, the Pack")
+	assert_eq(squad.gap(), 120, "with the slowed beat")
+	for m in members:
+		assert_false(is_nan(squad.slot_of(m)), "%s has its place round him" % m.name)
+		assert_true((m.brain as EnemyBrain).def.ignores_tokens, "%s's brain is the pack's" % m.name)
 
 
 func test_a_slowed_pack_is_still_the_pack_after_a_rest_a_death_and_a_load() -> void:

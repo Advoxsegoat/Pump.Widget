@@ -8,7 +8,7 @@ extends TestCase
 ##
 ##   pack_engage.png   he walks west along the Rack Walk and the Pack, posted at its west end, sees him, turns and comes
 ##   pack_chain.png    its first chain on a player who parries every blow: the three take their places, then one blow after another a beat apart
-##   pack_falter.png   the same, and a test calls slow() (the Bell's ring): they stand down and back off, then come again
+##   pack_falter.png   the same, and a test calls slow() (the Bell's ring): each is rocked where it stands, is held back, then they come again
 ##   pack_wall.png     him against the alley's north wall: the Pack in 2.4 m between him and the wall's other side
 
 const MAIN := "res://main/main.tscn"
@@ -130,8 +130,10 @@ func test_the_falter_when_a_test_calls_slow() -> void:
 		(m.brain as EnemyBrain).engage_now()
 	await frames(150)
 	var squad := main.stretch.encounters.squad(&"hands_pack")
+	var tiles: Array[Image] = [await _crop(CLOSE, true)]
 	assert_true(squad.slow(), "the squad slows")
-	_save("pack_falter", await _tiles(12, 10, WIDE, false), 3, 1.5)
+	tiles.append_array(await _tiles(11, 8, CLOSE, true))
+	_save("pack_falter", tiles, 4, 2.0)
 
 
 func test_him_against_the_alleys_north_wall() -> void:

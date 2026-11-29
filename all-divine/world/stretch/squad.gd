@@ -20,7 +20,8 @@ extends Node
 ##    chooses again, so that no blow of the next chain lands on the tail of this one. His death, a scene or the encounter standing out
 ##    drops it.
 ##  - The falter. `slow()` (what the Rose Bell does): from then on the gap is the slowed one, a chain under way is dropped, and every
-##    living member falters (EnemyBrain.scatter) with a burst of petals on it, once and for good: the flag is set through the run.
+##    living member falters (EnemyBrain.falter: rocked where it stands, held back from attacking for `falter_frames`, its place in the
+##    ring kept) with a burst of petals on it, once and for good: the flag is set through the run.
 ##    After it the Pack is the Pack, three of them with this same squad.
 
 ## The squad was slowed (once: a second ring is no news).
@@ -139,8 +140,8 @@ func hash_part() -> Array:
 	return [1 if _chain_end >= 0 else 0, gap()]
 
 
-## The slowing: once and for good. The gap is the slowed one from now, a chain under way is dropped, every living member falters (stands
-## down, backs off, and fights again after `falter_frames`) with a burst of petals on it, and the flag is set through the run (saved).
+## The slowing: once and for good. The gap is the slowed one from now, a chain under way is dropped, every living member falters (a stagger
+## where it stands, held back from attacking for `falter_frames`, then it fights again: EnemyBrain.falter) with a burst of petals on it, and the flag is set through the run (saved).
 ## True if it slowed the squad now, false if it was slowed already (a later ring does nothing here).
 func slow() -> bool:
 	if _slowed:
@@ -152,8 +153,7 @@ func slow() -> bool:
 	for member in living():
 		var brain := member.brain as EnemyBrain
 		if brain != null:
-			brain.scatter(def.falter_frames)
-		_given.erase(member.get_instance_id())
+			brain.falter(def.falter_frames)
 		var fx := member.get_node_or_null(^"ActorFx") as ActorFx
 		if fx != null:
 			fx.show_fx(BURST_FX, member.global_position)

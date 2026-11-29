@@ -143,3 +143,26 @@ static func gaps(sorted_bearings: Array[float]) -> Array[float]:
 ## Whether `actor` is in an attack move now.
 static func attacking(actor: Actor) -> bool:
 	return actor.runner.current != null and actor.runner.current.kind == MoveData.Kind.ATTACK
+
+
+## How far outside the game's 640 x 360 picture the box round a foe standing at `at` is, in pixels (negative: by how much it is inside), as
+## the camera of `main` draws it.
+static func picture_gap(main: Main, at: Vector3) -> float:
+	var camera := main.camera_rig.camera
+	var low := Vector2(INF, INF)
+	var high := Vector2(-INF, -INF)
+	var seen := false
+	for dx in [-0.6, 0.6]:
+		for dz in [-0.6, 0.6]:
+			for y in [0.0, 2.6]:
+				var point := at + Vector3(dx, y, dz)
+				if camera.is_position_behind(point):
+					continue
+				var px := camera.unproject_position(point)
+				low = low.min(px)
+				high = high.max(px)
+				seen = true
+	if not seen:
+		return INF
+	var picture := Rect2(Vector2.ZERO, Vector2(PixelSnap.INTERNAL))
+	return maxf(maxf(picture.position.x - high.x, low.x - picture.end.x), maxf(picture.position.y - high.y, low.y - picture.end.y))
