@@ -71,7 +71,7 @@ func test_the_line_and_the_note_stand_inside_the_picture_and_the_note_above_the_
 	assert_eq(hud.line_rect(), Rect2(), "no line, no rectangle")
 	assert_eq(hud.note_rect(), Rect2(), "no note, no rectangle")
 	hud.line("The Pack falters.")
-	hud.show_note(PackedStringArray(["POSTED: The Pack keeps the yard's time.", "A bell kept where the lamp is lit", "breaks it."]))
+	hud.show_note(PackedStringArray(["POSTED: The Pack keeps the yard's time.", "A bell kept where the lamp is lit", "slows it."]))
 	await frames(2)
 	assert_true(hud.prompt_rect().has_area(), "the prompt (he stands at the notice) has a rectangle")
 	var prompt := hud.prompt_rect()
