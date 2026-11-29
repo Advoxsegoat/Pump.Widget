@@ -61,7 +61,7 @@ func test_parse_stretch_reads_the_three_forms() -> void:
 	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch"]), player), "continue")
 	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch=new"]), player), "new")
 	assert_eq(Main.parse_stretch(PackedStringArray(["--selftest", "--record=a.tres", "--stretch=new"]), player), "new", "among others")
-	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch=new"]), PackedStringArray(["-s", "res://x.gd"])), "new", "a script that asks for it has it")
+	assert_eq(Main.parse_stretch(PackedStringArray(["--stretch=new"]), PackedStringArray(["-s", "a_script.gd"])), "new", "a script that asks for it has it")
 	assert_eq(Main.parse_arguments(PackedStringArray(["--stretch=new"])), {"record": "", "replay": "", "replaying": false}, "parse_arguments is as it was")
 
 
@@ -74,7 +74,7 @@ func test_parse_stretch_starts_a_players_run_in_the_town_and_every_scripted_one_
 	assert_eq(Main.parse_stretch(PackedStringArray(["--yard"]), player), "", "--yard is the yard")
 	assert_eq(Main.parse_stretch(PackedStringArray(["--selftest"]), player), "", "the self-test fights in the yard")
 	assert_eq(Main.parse_stretch(PackedStringArray(), PackedStringArray(["--headless", "-s", "res://tools/test/run.gd"])), "", "a script (-s)")
-	assert_eq(Main.parse_stretch(PackedStringArray(), PackedStringArray(["--script", "res://x.gd"])), "", "a script (--script)")
+	assert_eq(Main.parse_stretch(PackedStringArray(), PackedStringArray(["--script", "a_script.gd"])), "", "a script (--script)")
 	assert_eq(Main.parse_stretch(PackedStringArray(["--record=a.tres"]), player), "", "a plain --record= records the yard")
 	assert_eq(Main.parse_stretch(PackedStringArray(["--replay=a.tres"]), player), "", "a replay is the recording's own region")
 	assert_eq(Main.parse_stretch(PackedStringArray(["--replay"]), player), "", "a replay with no path is refused, in the yard")
