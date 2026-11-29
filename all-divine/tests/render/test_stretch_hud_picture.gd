@@ -6,8 +6,16 @@ extends TestCase
 
 const MAIN := "res://main/main.tscn"
 const SIZE := Vector2i(1280, 720)
-const NOTICE := Vector3(21.0, 0.0, -21.0)
 const OUT := "out/story/stretch_hud_picture.png"
+
+
+# The notice's place is the def's: a board against a wall, read from a metre south of it; `_notice_mid` is the street's middle opposite it.
+func _notice_stand() -> Vector3:
+	return (Registry.fetch(&"stretch", &"note_rack") as NoteDef).at + Vector3(0.0, 0.0, 1.0)
+
+
+func _notice_mid() -> Vector3:
+	return (Registry.fetch(&"stretch", &"note_rack") as NoteDef).at + Vector3(0.0, 0.0, 3.97)
 
 
 func before_each() -> void:
@@ -40,14 +48,14 @@ func test_the_prompt_a_note_a_line_the_count_a_popup_and_the_marker_all_showing(
 	StretchQuiet.empty(main)
 	main.player.stats.max_hp = 1.0e9
 	main.player.stats.hp = 1.0e9
-	main.player.place(Transform3D(Basis(Vector3.UP, PI), NOTICE + Vector3(0.0, 0.0, 0.6)))
+	main.player.place(Transform3D(Basis(Vector3.UP, PI), _notice_stand()))
 	main.camera_rig.snap_now()
 	# fighters about him: two to the south, where the lines would stand, one to the east
-	var foes: Array[Actor] = [_foe_at(main, NOTICE + Vector3(-2.2, 0.0, 5.0), PI), _foe_at(main, NOTICE + Vector3(1.8, 0.0, 6.5), PI), _foe_at(main, NOTICE + Vector3(4.0, 0.0, 1.0), PI)]
+	var foes: Array[Actor] = [_foe_at(main, _notice_mid() + Vector3(-2.2, 0.0, 5.0), PI), _foe_at(main, _notice_mid() + Vector3(1.8, 0.0, 6.5), PI), _foe_at(main, _notice_mid() + Vector3(4.0, 0.0, 1.0), PI)]
 	var run := main.stretch
 	run.data.petals = 40
 	run.petals.gain(20)
-	run.petals.fall_at(NOTICE + Vector3(-6.0, 0.0, -1.0))
+	run.petals.fall_at(_notice_mid() + Vector3(-6.0, 0.0, -1.0))
 	await frames(40)
 	run.petals.gain(30)
 	var hud := main.hud.find_child("StretchHud", true, false) as StretchHud

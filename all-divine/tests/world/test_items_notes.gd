@@ -9,8 +9,23 @@ extends TestCase
 const MAIN := "res://main/main.tscn"
 const DIR := "user://save_test/items"
 const SETTINGS_PATH := "user://settings_test.cfg"
-const BELL := Vector3(36.7, 0.0, -36.8)
-const NOTICE := Vector3(21.0, 0.0, -21.0)
+
+# The places are the def's (a place that moves again needs no test edited): the Bell lies on a bench and the notice stands against a wall,
+# so he reads and takes them from a point beside or in front: a metre or so south of the place.
+func _bell() -> Vector3:
+	return (Registry.fetch(&"stretch", &"bilibara") as StretchDef).items[0].at
+
+
+func _bell_stand() -> Vector3:
+	return _bell() + Vector3(0.0, 0.0, 1.1)
+
+
+func _notice() -> Vector3:
+	return (Registry.fetch(&"stretch", &"note_rack") as NoteDef).at
+
+
+func _notice_stand() -> Vector3:
+	return _notice() + Vector3(0.0, 0.0, 1.0)
 
 var _main: Main
 
@@ -99,7 +114,7 @@ func test_the_saved_game_counts_items() -> void:
 # --- the Bell's pickup ---
 
 func test_the_bell_is_taken_once_and_the_save_keeps_it() -> void:
-	var main := await _game(BELL + Vector3(0.0, 0.0, 0.8))
+	var main := await _game(_bell_stand())
 	var run := main.stretch
 	var hud := _hud(main)
 	var changed := []
@@ -115,7 +130,7 @@ func test_the_bell_is_taken_once_and_the_save_keeps_it() -> void:
 	assert_eq(hud.line_text(), "Rose Bell", "the Hud's line is its name")
 	assert_eq(hud.note_lines(), _the_bell().words, "and its words are shown")
 	assert_eq(_pickups(main).size(), 0, "the pickup is gone that frame")
-	var glints := _glints(main).filter(func(n: Node) -> bool: return (n as Node3D).is_visible_in_tree() and (n as Node3D).global_position.distance_to(BELL) < 5.0)
+	var glints := _glints(main).filter(func(n: Node) -> bool: return (n as Node3D).is_visible_in_tree() and (n as Node3D).global_position.distance_to(_bell()) < 5.0)
 	assert_eq(glints.size(), 0, "and so is its glint, on that frame (the notice's is where it was)")
 	var saved := SaveStore.new(DIR).read()
 	assert_true(saved.has_item(&"rose_bell") and saved.memory.has(&"taken:rose_bell"), "the file has the Bell and the flag (saved on that press)")
@@ -138,12 +153,12 @@ func test_the_bell_is_taken_once_and_the_save_keeps_it() -> void:
 
 
 func test_a_press_with_a_foe_on_him_takes_the_bell_all_the_same() -> void:
-	var main := await _game(BELL + Vector3(0.0, 0.0, 0.8))
+	var main := await _game(_bell_stand())
 	var foe := (load("res://actors/actor.tscn") as PackedScene).instantiate() as Actor
 	foe.def = load("res://data/actors/knuckle_1.tres") as ActorDef
 	foe.set_brain(Brain.new())
 	main.region.add_child(foe)
-	foe.place(Transform3D(Basis(), BELL + Vector3(-1.0, 0.0, 1.5)))
+	foe.place(Transform3D(Basis(), _bell_stand() + Vector3(-1.0, 0.0, 0.7)))
 	await frames(3)
 	await _press(&"interact")
 	assert_true(main.stretch.data.has_item(&"rose_bell"), "nothing is refused with a foe near")
@@ -152,7 +167,7 @@ func test_a_press_with_a_foe_on_him_takes_the_bell_all_the_same() -> void:
 # --- the notice ---
 
 func test_the_notice_shows_its_lines_and_goes_when_he_walks_away() -> void:
-	var main := await _game(NOTICE + Vector3(0.0, 0.0, 0.6))
+	var main := await _game(_notice_stand())
 	var hud := _hud(main)
 	var note := Registry.fetch(&"stretch", &"note_rack") as NoteDef
 	assert_true(note != null and note.lines.size() == 3, "the notice has three lines")
@@ -162,16 +177,16 @@ func test_the_notice_shows_its_lines_and_goes_when_he_walks_away() -> void:
 	assert_eq(hud.note_lines(), note.lines, "a press shows the three lines")
 	await frames(30)
 	assert_eq(hud.note_lines(), note.lines, "and they stay while he stands there")
-	main.player.place(Transform3D(Basis(), NOTICE + Vector3(0.0, 0.0, 0.6 + 2.9)))
+	main.player.place(Transform3D(Basis(), _notice_stand() + Vector3(0.0, 0.0, 2.9)))
 	await frames(1)
 	assert_eq(hud.note_lines(), note.lines, "2.9 m from where he read: still there")
-	main.player.place(Transform3D(Basis(), NOTICE + Vector3(0.0, 0.0, 0.6 + 3.1)))
+	main.player.place(Transform3D(Basis(), _notice_stand() + Vector3(0.0, 0.0, 3.1)))
 	await frames(1)
 	assert_eq(hud.note_lines(), PackedStringArray(), "3.1 m from where he read: gone, on the next frame")
 
 
 func test_the_notice_goes_after_six_seconds_and_reading_again_starts_them_again() -> void:
-	var main := await _game(NOTICE + Vector3(0.0, 0.0, 0.6))
+	var main := await _game(_notice_stand())
 	var hud := _hud(main)
 	await _press(&"interact")
 	await frames(300)
@@ -184,7 +199,7 @@ func test_the_notice_goes_after_six_seconds_and_reading_again_starts_them_again(
 
 
 func test_a_pause_stands_the_lines_still() -> void:
-	var main := await _game(NOTICE + Vector3(0.0, 0.0, 0.6))
+	var main := await _game(_notice_stand())
 	var hud := _hud(main)
 	await _press(&"interact")
 	hud.line("A line")
@@ -321,7 +336,7 @@ func test_a_man_reading_the_notice_wakes_nobody() -> void:
 	main.stretch_start = "new"
 	track(main)
 	await frames(3)
-	main.player.place(Transform3D(Basis(Vector3.UP, PI), NOTICE + Vector3(0.0, 0.0, 0.6)))
+	main.player.place(Transform3D(Basis(Vector3.UP, PI), _notice_stand()))
 	main.camera_rig.snap_now()
 	await frames(5)
 	var standing := 0
@@ -353,17 +368,17 @@ func test_the_bell_and_the_notice_are_standing_ground_and_the_bell_is_off_the_pa
 	var place := def.items[0]
 	assert_eq(place.item.id, &"rose_bell", "it is the Bell")
 	assert_eq(place.flag, &"taken:rose_bell", "its flag")
-	assert_vec_near(place.at, BELL, 1e-3, "at the corner behind the stall bench")
-	assert_true(StretchGround.stands(main.region, place.at), "the Bell is standing ground")
-	assert_true(absf(place.at.x - 27.5) >= 8.0, "8 m or more off the lane's centre line (x 27.5)")
+	assert_true(StretchGround.stands(main.region, _bell_stand()), "a body stands beside the Bell (a metre south of the bench)")
+	assert_true(not StretchGround.stands(main.region, place.at) and place.height > 0.5, "the Bell itself lies on the bench (%.2f m up)" % place.height)
+	assert_true(absf(place.at.x - 27.5) >= 7.0, "7 m or more off the lane's centre line (x 27.5)")
 	var near := INF
 	for shrine in def.shrines:
 		near = minf(near, Vector2(place.at.x - shrine.plinth.x, place.at.z - shrine.plinth.z).length())
 	assert_true(near <= 5.0, "and within 5 m of a shrine's plinth (%.2f m)" % near)
 	var note := def.notes[0]
-	assert_true(StretchGround.stands(main.region, note.at), "the notice stands on ground a body can reach")
-	assert_true(Rect2(-35, -25, 60, 5).has_point(Vector2(note.at.x, note.at.z)), "and is on the Rack Walk")
-	assert_vec_near(note.at, NOTICE, 1e-3, "at its entrance")
+	assert_true(StretchGround.stands(main.region, _notice_stand()), "a body stands in front of the notice, in the street")
+	assert_true(Rect2(-35, -25.1, 60, 5.1).has_point(Vector2(note.at.x, note.at.z)), "and it is on the Rack Walk")
+	assert_true(absf(note.at.x - 21.0) <= 2.0, "at its entrance (within 2 m of x 21)")
 
 
 func test_every_line_a_player_reads_is_marked_a_placeholder() -> void:
@@ -409,7 +424,7 @@ func _reach_from_shrine_b() -> bool:
 	var start := main.stretch.def.shrines[1].respawn
 	var seen := {}
 	var queue: Array[Vector2i] = [Vector2i(roundi(start.x / 0.5), roundi(start.z / 0.5))]
-	var goal := Vector2i(roundi(BELL.x / 0.5), roundi(BELL.z / 0.5))
+	var goal := Vector2i(roundi(_bell_stand().x / 0.5), roundi(_bell_stand().z / 0.5))
 	var space := main.region.get_world_3d().direct_space_state
 	seen[queue[0]] = true
 	var steps := 0
@@ -427,3 +442,73 @@ func _reach_from_shrine_b() -> bool:
 				seen[next] = true
 				queue.append(next)
 	return false
+
+
+# --- the board and the bell on the bench (the fix round, F2) ---
+
+func _post(main: Main) -> NotePost:
+	return main.stretch.find_children("*", "NotePost", true, false)[0] as NotePost
+
+
+func test_the_notice_is_a_board_against_the_north_wall_facing_the_camera() -> void:
+	var main := await _game()
+	var post := _post(main)
+	var note := post.note
+	assert_vec_near(post.global_position, note.at, 1e-3, "the post stands where the def says")
+	var board := post.find_child("NoteBoard", true, false) as Node3D
+	assert_true(board != null, "the post shows a board")
+	assert_eq(post.find_children("*", "CollisionObject3D", true, false).size(), 0, "with no collider a body can catch on: it is against the wall, out of the way")
+	# its parts: a sheet about 0.6 m wide and 0.8 m high, its middle about 1.3 m up, and at most three dark bars
+	var sheet := board.find_child("Sheet", true, false) as MeshInstance3D
+	assert_true(sheet != null, "(a sheet)")
+	if sheet != null:
+		var box := sheet.global_transform * sheet.get_aabb()
+		assert_true(absf(box.size.x - 0.6) <= 0.1 and absf(box.size.y - 0.8) <= 0.1, "the sheet is about 0.6 x 0.8 m (%.2f x %.2f)" % [box.size.x, box.size.y])
+		assert_true(absf(box.get_center().y - 1.3) <= 0.15, "its middle is about 1.3 m up (%.2f)" % box.get_center().y)
+	var bars := board.find_children("Line*", "MeshInstance3D", true, false)
+	assert_true(bars.size() <= 3, "no more than three bars for lines (%d), and nothing that can be read" % bars.size())
+	# it faces south (+z, to the camera), and its back is within 0.3 m of the wall's face
+	assert_true(Vector3(0.0, 0.0, 1.0).distance_to(post.global_transform.basis.z) < 1e-3, "it faces south")
+	var space := main.region.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(note.at + Vector3(0.0, 1.3, 1.0), note.at + Vector3(0.0, 1.3, -2.0))
+	var hit := space.intersect_ray(ray)
+	assert_true(not hit.is_empty(), "(a wall stands north of the board)")
+	if not hit.is_empty():
+		var gap: float = note.at.z - hit.position.z  # the wall's face to the board's back
+		assert_true(absf(gap) <= 0.3, "its back is within 0.3 m of the wall's face (%.2f m)" % gap)
+	# the board sits on the Rack Walk's north side: the nearest house wall to x 21
+	assert_true(note.at.z <= -24.0, "against the north wall of the Rack Walk (z %.2f)" % note.at.z)
+	# and a press reaches it from the street's middle
+	main.player.place(Transform3D(Basis(Vector3.UP, PI), Vector3(note.at.x, 0.0, -22.5)))
+	await frames(2)
+	assert_eq(main.stretch.interactor.prompt_line(), "%s  Read" % ControlsList.shown(&"interact", false), "a man walking the middle of the Rack Walk can read it")
+
+
+func test_the_bell_is_a_small_bell_on_the_bench_with_its_glint_just_over_it() -> void:
+	var main := await _game(_bell_stand())
+	var pickup := _pickups(main)[0] as ItemPickup
+	var place := pickup.place
+	assert_true(place.item.prop != null, "the item's def names its look")
+	var prop := pickup.find_child("Prop", true, false) as Node3D
+	assert_true(prop != null, "and the pickup shows it")
+	if prop == null:
+		return
+	# the bench's top is found from its collision shape: a ray down onto it
+	var space := main.region.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(place.at + Vector3(0.0, 2.0, 0.0), place.at + Vector3(0.0, -0.2, 0.0))
+	var hit := space.intersect_ray(ray)
+	assert_true(not hit.is_empty(), "(a bench stands there)")
+	if not hit.is_empty():
+		assert_true(absf(prop.global_position.y - hit.position.y) <= 0.02, "the bell lies on the bench's top (%.3f against %.3f)" % [prop.global_position.y, hit.position.y])
+	var height := 0.0
+	var low := 9.0
+	for mesh: MeshInstance3D in prop.find_children("*", "MeshInstance3D", true, false):
+		var box := mesh.global_transform * mesh.get_aabb()
+		height = maxf(height, box.end.y)
+		low = minf(low, box.position.y)
+	assert_true(absf((height - low) - 0.22) <= 0.04, "a bell about 0.22 m high (%.2f)" % (height - low))
+	assert_true(pickup.glint.global_position.y - height <= 0.4 and pickup.glint.global_position.y >= height, "the glint is just over the bell (%.2f m over its top)" % (pickup.glint.global_position.y - height))
+	assert_true(pickup.glint.global_position.y < 1.0, "far under a head's height (%.2f m up)" % pickup.glint.global_position.y)
+	await _press(&"interact")
+	assert_true(main.stretch.find_child("Prop", true, false) == null or not (main.stretch.find_child("Prop", true, false) as Node3D).is_visible_in_tree(), "taken: the bell is gone on that frame")
+

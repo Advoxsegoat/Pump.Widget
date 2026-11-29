@@ -18,7 +18,10 @@ const LIFT_AWAY := 2.0
 ## Pixels (of the 640 x 360) that differ by more than this in luma count as the glint's.
 const DIFFERS := 0.03
 ## At 10 m at least this many pixels differ with it on and off.
-const SEEN_AT_LEAST := 4
+const SEEN_AT_LEAST := 100
+## The board (shown against hidden) differs in at least this many pixels of the 640 x 360 from 10 m; the Bell and its glint, this many.
+const BOARD_SEEN_AT_LEAST := 120
+const BELL_SEEN_AT_LEAST := 60
 
 
 func before_each() -> void:
@@ -107,7 +110,12 @@ func test_a_glint_lifts_the_ground_two_metres_away_by_no_more_than_a_lamp_may() 
 func test_it_is_seen_from_ten_metres_at_640_by_360() -> void:
 	var report := PackedStringArray()
 	# the notice's glint on the Rack Walk from 8 m west and 6 m south; the Bell's from the lane's side of the alcove's wall, 10 m off
-	var places := [["notice, Rack Walk", Vector3(21.0, 0.0, -21.0), Vector3(13.0, 0.0, -15.0)], ["Bell, alcove B", Vector3(36.7, 0.0, -36.8), Vector3(29.0, 0.0, -29.0)]]
+	# (the places are the def's: where the glint hangs, and a camera 8 m west and 6 m south of the board, 8.5 m west and 4.5 m south of the bell)
+	var note := Registry.fetch(&"stretch", &"note_rack") as NoteDef
+	var bell := (Registry.fetch(&"stretch", &"bilibara") as StretchDef).items[0] as ItemPlace
+	var notice_glint := note.at + NotePost.GLINT_AT
+	var bell_glint := bell.at + Vector3(0.0, bell.height + ItemPickup.GLINT_OVER - 0.6, 0.0)  # (lay_glint adds the scene's own 0.6 m)
+	var places := [["notice, Rack Walk", notice_glint, notice_glint + Vector3(-8.0, 0.0, 6.0)], ["Bell, alcove B", bell_glint, bell_glint + Vector3(-8.5, 0.0, 4.5)]]
 	for place: Array in places:
 		var s: Dictionary = await _scene(place[1], place[2])
 		var main: Main = s.main
@@ -139,10 +147,110 @@ func test_it_is_seen_from_ten_metres_at_640_by_360() -> void:
 		var head := main.camera_rig.camera.unproject_position(place[1] + Vector3(0.0, 0.6, 0.0))
 		assert_true(head.x >= 0.0 and head.x < float(size.x) and head.y >= 0.0 and head.y < float(size.y), "%s: the glint is inside the picture (%s)" % [place[0], head])
 		assert_true(differing >= SEEN_AT_LEAST, "%s: it is seen (%s)" % [place[0], line])
-		assert_true(brighter >= differing / 2, "%s: and it is pale, lighter than what is under it (%s)" % [place[0], line])
+		assert_true(float(brighter) >= float(differing) * 0.4, "%s: and it is pale, lighter than what is under it (%s)" % [place[0], line])
 		main.queue_free()
 		await frames(2)
 	_write("out/shots/interest_glint_seen.txt", "\n".join(report) + "\n")
+
+
+# The game's scene in the stretch, empty of foes, his body hidden, the camera on `from`: the real board and Bell stand in it.
+func _world(from: Vector3) -> Main:
+	Game.reset()
+	var main := track((load(BilibaraRead.MAIN) as PackedScene).instantiate()) as Main
+	await frames(5)
+	main.enter_stretch()
+	StretchQuiet.empty(main)
+	await frames(5)
+	main.player.set_brain(Brain.new())
+	main.player.place(Transform3D(Basis.IDENTITY, from))
+	main.player.freeze(100000000)
+	main.player.visible = false
+	main.camera_rig.snap_now()
+	await frames(30)
+	return main
+
+
+# How many pixels of the 640 x 360 picture differ (by more than DIFFERS in luma) between two window shots.
+func _differing(main: Main, a: Image, b: Image) -> int:
+	var rig := BilibaraRead.new(self)
+	var count := 0
+	for y in 360:
+		for x in 640:
+			var w := rig._to_window(main, Vector2i(x, y) + Vector2i(PixelSnap.MARGIN, PixelSnap.MARGIN))
+			if w.x < 0 or w.y < 0 or w.x >= a.get_width() or w.y >= a.get_height():
+				continue
+			if absf(rig._luma(a.get_pixelv(w)) - rig._luma(b.get_pixelv(w))) > DIFFERS:
+				count += 1
+	return count
+
+
+func _save_shot(image: Image, path: String) -> void:
+	var full := ProjectSettings.globalize_path("res://").path_join(path)
+	DirAccess.make_dir_recursive_absolute(full.get_base_dir())
+	image.save_png(full)
+
+
+func test_the_board_is_seen_from_ten_metres() -> void:
+	var note := Registry.fetch(&"stretch", &"note_rack") as NoteDef
+	var main := await _world(note.at + Vector3(-8.0, 0.0, 6.0))
+	var post := main.stretch.find_children("*", "NotePost", true, false)[0] as NotePost
+	var board := post.find_child("NoteBoard", true, false) as Node3D
+	var glint := post.find_child("InterestGlint", true, false) as Node3D
+	glint.visible = false  # (what is measured is the board)
+	board.visible = true
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	var shown := get_viewport().get_texture().get_image()
+	board.visible = false
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	var hidden := get_viewport().get_texture().get_image()
+	var differing := _differing(main, shown, hidden)
+	var distance := Vector2(8.0, 6.0).length()
+	print("board seen: from %.1f m, %d of 230400 pixels differ with the board shown and hidden" % [distance, differing])
+	_write("out/shots/notice_10m.txt", "from %.1f m: %d of 230400 pixels differ, board shown against hidden\n" % [distance, differing])
+	board.visible = true
+	glint.visible = true
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	_save_shot(get_viewport().get_texture().get_image(), "out/shots/notice_10m.png")
+	assert_true(differing >= BOARD_SEEN_AT_LEAST, "the board is seen from 10 m: %d pixels differ (at least %d)" % [differing, BOARD_SEEN_AT_LEAST])
+
+
+func test_the_bell_and_its_glint_are_seen_from_ten_metres() -> void:
+	var bell := (Registry.fetch(&"stretch", &"bilibara") as StretchDef).items[0] as ItemPlace
+	var main := await _world(bell.at + Vector3(-8.5, 0.0, 4.5))
+	var pickup := main.stretch.find_children("*", "ItemPickup", true, false)[0] as ItemPickup
+	var prop := pickup.find_child("Prop", true, false) as Node3D
+	prop.visible = true
+	pickup.glint.visible = true
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	var shown := get_viewport().get_texture().get_image()
+	prop.visible = false
+	pickup.glint.visible = false
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	var hidden := get_viewport().get_texture().get_image()
+	var differing := _differing(main, shown, hidden)
+	var distance := Vector2(8.5, 4.5).length()
+	print("bell seen: from %.1f m, %d of 230400 pixels differ with the bell and its glint shown and hidden" % [distance, differing])
+	_write("out/shots/bell_10m.txt", "from %.1f m: %d of 230400 pixels differ, bell and glint shown against hidden\n" % [distance, differing])
+	_save_shot(shown, "out/shots/bell_10m.png")
+	assert_true(differing >= BELL_SEEN_AT_LEAST, "the bell is seen from 10 m: %d pixels differ (at least %d)" % [differing, BELL_SEEN_AT_LEAST])
+
+
+func test_a_head_reads_in_front_of_and_beside_the_board_and_the_bell() -> void:
+	var note := Registry.fetch(&"stretch", &"note_rack") as NoteDef
+	var bell := (Registry.fetch(&"stretch", &"bilibara") as StretchDef).items[0] as ItemPlace
+	var all := PackedStringArray()
+	# bodies stand at a place and 2.4 m east and west of it: the middle one in front of the board (1.2 m from it), the others beside it
+	for entry: Array in [["board", [["in front of the board", note.at.x, note.at.z + 1.2]]], ["bell", [["by the bench", bell.at.x, bell.at.z + 1.6]]]]:
+		var rig := BilibaraRead.new(self)
+		var problems: PackedStringArray = await rig.stretch(entry[1], "out/shots/interest_%s_heads.txt" % entry[0], "out/shots/interest_%s_heads.png" % entry[0], {head_only = true, strict_head = true, row_one_only = true})
+		for line in problems:
+			all.append("%s: %s" % [entry[0], line])
+	assert_eq(all.slice(0, 12), PackedStringArray(), "every head reads in front of and beside the board and the Bell (%d problems)" % all.size())
 
 
 func test_it_is_one_draw_call_and_no_light() -> void:

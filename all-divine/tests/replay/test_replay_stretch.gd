@@ -148,7 +148,8 @@ func _stage(main: Main) -> Stager:
 	var stager := Stager.new()
 	stager.main = main
 	var pack_at := Transform3D(Basis(Vector3.UP, deg_to_rad(270.0)), Vector3(-11.0, 0, -22.5))
-	var bell_at := Transform3D(Basis(Vector3.UP, PI), Vector3(36.7, 0, -35.9))
+	var bell_place := (Registry.fetch(&"stretch", &"bilibara") as StretchDef).items[0] as ItemPlace  # the def's place: it may move
+	var bell_at := Transform3D(Basis(Vector3.UP, PI), bell_place.at + Vector3(0.0, 0.0, 1.1))
 	stager.steps = [
 		[240, func() -> void: main.player.place(bell_at)],
 		[300, func() -> void: main.player.place(pack_at)],

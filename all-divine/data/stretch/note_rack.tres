@@ -5,6 +5,8 @@
 [resource]
 script = ExtResource("1_def")
 id = &"note_rack"
-at = Vector3(21, 0, -21)
+at = Vector3(21.25, 0, -24.97)
+facing_deg = 0.0
+radius = 3.2
 lines = PackedStringArray("POSTED: The Pack keeps the yard's time.", "A bell kept where the lamp is lit", "breaks it.")
 placeholder = true

@@ -5,6 +5,8 @@ extends Interactable
 ## frame (`StretchRun.take_item`). It takes no control.
 
 const GLINT := preload("res://fx/interest_glint.tscn")
+## How far above the item the glint hangs when the item has a look of its own.
+const GLINT_OVER := 0.42
 
 var place: ItemPlace
 var glint: Node3D
@@ -14,8 +16,17 @@ func _ready() -> void:
 	super._ready()
 	if place != null:
 		radius = place.radius
+	var lift := place.height if place != null else 0.0
+	var item := place.item if place != null else null
+	if item != null and item.prop != null:
+		var prop := item.prop.instantiate() as Node3D
+		prop.name = "Prop"
+		add_child(prop)
+		prop.position.y = lift
 	glint = GLINT.instantiate() as Node3D
 	add_child(glint)
+	# just over the item (the scene's own 0.6 m is for a glint over bare ground)
+	glint.position = Vector3(0.0, lift + (GLINT_OVER if item != null and item.prop != null else 0.6), 0.0)
 
 
 func prompt(_actor: Actor) -> String:

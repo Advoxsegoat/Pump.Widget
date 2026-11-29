@@ -15,3 +15,5 @@ enum Use { NONE, RING_BELL }
 @export var use: Use = Use.NONE
 ## The sound cue played when it is used.
 @export var cue: StringName = &""
+## How it looks lying in the world (a small scene whose origin is the surface it lies on); null for none, only its glint.
+@export var prop: PackedScene

@@ -186,12 +186,14 @@ func test_the_pack_round_him_on_the_rack_walk_reads_as_three() -> void:
 
 
 func test_the_bells_corner_and_the_notice_with_their_glints() -> void:
-	await _game(Vector3(35.5, 0, -35.0), 90.0)
+	# the places are the def's; each picture is from 4 m (the camera is on him: the board and the bench stand above him on the picture)
+	var bell := (Registry.fetch(&"stretch", &"bilibara") as StretchDef).items[0] as ItemPlace
+	var note := Registry.fetch(&"stretch", &"note_rack") as NoteDef
+	await _game(bell.at + Vector3(0.0, 0.0, 4.0), 0.0)
 	main.player.stats.hp = main.player.stats.max_hp
 	await frames(60)
 	_save("bell_corner", [await _crop(WHOLE, false)], 1, 2.0)
-	# the notice from 4 m west of it (at his feet its glint is behind his body)
-	main.player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(90.0)), Vector3(17.0, 0, -21.0)))
+	main.player.place(Transform3D(Basis(Vector3.UP, 0.0), note.at + Vector3(-2.4, 0.0, 3.2)))
 	main.camera_rig.snap_now()
 	await frames(60)
 	_save("notice", [await _crop(WHOLE, false)], 1, 2.0)

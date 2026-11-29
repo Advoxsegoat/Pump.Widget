@@ -1,0 +1,63 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Material" path="res://world/materials/slate.tres" id="1_slate"]
+[ext_resource type="Material" path="res://world/materials/slate_pale.tres" id="2_pale"]
+[ext_resource type="Material" path="res://world/materials/interior.tres" id="3_ink"]
+[ext_resource type="Material" path="res://world/materials/tan_earth.tres" id="4_wood"]
+
+[sub_resource type="BoxMesh" id="Box_back"]
+size = Vector3(0.72, 0.94, 0.05)
+
+[sub_resource type="BoxMesh" id="Box_sheet"]
+size = Vector3(0.6, 0.8, 0.02)
+
+[sub_resource type="BoxMesh" id="Box_line_a"]
+size = Vector3(0.42, 0.06, 0.02)
+
+[sub_resource type="BoxMesh" id="Box_line_b"]
+size = Vector3(0.34, 0.06, 0.02)
+
+[sub_resource type="BoxMesh" id="Box_line_c"]
+size = Vector3(0.28, 0.06, 0.02)
+
+[sub_resource type="BoxMesh" id="Box_leg"]
+size = Vector3(0.07, 0.4, 0.05)
+
+[node name="NoteBoard" type="Node3D"]
+## A notice board, standing against a wall and facing +z (south, to the camera): its back is the z = 0 plane. A pale sheet on a backing,
+## two short legs, three dark bars for lines: nothing that can be read, no figure, no face, no collider (it is against the wall).
+
+[node name="Backing" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0.025)
+mesh = SubResource("Box_back")
+surface_material_override/0 = ExtResource("1_slate")
+
+[node name="Sheet" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0.06)
+mesh = SubResource("Box_sheet")
+surface_material_override/0 = ExtResource("2_pale")
+
+[node name="LineA" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.04, 1.52, 0.075)
+mesh = SubResource("Box_line_a")
+surface_material_override/0 = ExtResource("3_ink")
+
+[node name="LineB" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, 1.32, 0.075)
+mesh = SubResource("Box_line_b")
+surface_material_override/0 = ExtResource("3_ink")
+
+[node name="LineC" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 1.12, 0.075)
+mesh = SubResource("Box_line_c")
+surface_material_override/0 = ExtResource("3_ink")
+
+[node name="LegL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24, 0.4, 0.025)
+mesh = SubResource("Box_leg")
+surface_material_override/0 = ExtResource("4_wood")
+
+[node name="LegR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.24, 0.4, 0.025)
+mesh = SubResource("Box_leg")
+surface_material_override/0 = ExtResource("4_wood")

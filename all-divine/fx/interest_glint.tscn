@@ -30,12 +30,12 @@ particles_anim_loop = false
 
 [sub_resource type="QuadMesh" id="QuadMesh_glint"]
 material = SubResource("StandardMaterial3D_glint")
-size = Vector2(0.14, 0.14)
+size = Vector2(0.26, 0.26)
 
 [node name="InterestGlint" type="GPUParticles3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
 cast_shadow = 0
-amount = 5
+amount = 8
 lifetime = 2.6
 preprocess = 2.6
 use_fixed_seed = true

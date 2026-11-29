@@ -4,7 +4,9 @@ extends Resource
 ## words are a placeholder until the owner writes them.
 
 @export var id: StringName
+## Where the board stands: on the floor against a wall (its back is here). `facing_deg` is the way it faces, 0 south (+z, to the camera).
 @export var at := Vector3.ZERO
+@export var facing_deg := 0.0
 @export var lines := PackedStringArray()
 @export var placeholder := true
 @export var radius := 1.6

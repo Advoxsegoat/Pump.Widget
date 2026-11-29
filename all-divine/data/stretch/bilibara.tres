@@ -24,7 +24,9 @@
 [sub_resource type="Resource" id="Place_bell"]
 script = ExtResource("15_place")
 item = ExtResource("16_bell")
-at = Vector3(36.7, 0, -36.8)
+at = Vector3(35, 0, -35.5)
+height = 0.5638
+radius = 1.9
 flag = &"taken:rose_bell"
 
 [resource]

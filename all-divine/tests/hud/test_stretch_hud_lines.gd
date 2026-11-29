@@ -5,7 +5,15 @@ extends TestCase
 
 const MAIN := "res://main/main.tscn"
 const SETTINGS_PATH := "user://settings_test.cfg"
-const NOTICE := Vector3(21.0, 0.0, -21.0)
+
+
+# The notice's place is the def's: a board against a wall, read from a metre south of it; `_notice_mid` is the street's middle opposite it.
+func _notice_stand() -> Vector3:
+	return (Registry.fetch(&"stretch", &"note_rack") as NoteDef).at + Vector3(0.0, 0.0, 1.0)
+
+
+func _notice_mid() -> Vector3:
+	return (Registry.fetch(&"stretch", &"note_rack") as NoteDef).at + Vector3(0.0, 0.0, 3.97)
 
 
 func before_each() -> void:
@@ -29,7 +37,7 @@ func _game() -> Main:
 	track(main)
 	await frames(3)
 	StretchQuiet.empty(main)
-	main.player.place(Transform3D(Basis(Vector3.UP, PI), NOTICE + Vector3(0.0, 0.0, 0.6)))
+	main.player.place(Transform3D(Basis(Vector3.UP, PI), _notice_stand()))
 	main.camera_rig.snap_now()
 	await frames(3)
 	return main
