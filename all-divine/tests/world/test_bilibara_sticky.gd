@@ -226,7 +226,7 @@ func _worst(region: Region, jobs: Array, cruises: Dictionary, table: PackedStrin
 
 
 func _write(name: String, table: PackedStringArray) -> void:
-	var file := FileAccess.open(ProjectSettings.globalize_path("res://out/").path_join(name), FileAccess.WRITE)
+	var file := FileAccess.open(ProjectSettings.globalize_path("res://").path_join("out").path_join(name), FileAccess.WRITE)
 	if file != null:
 		file.store_string("\n".join(table) + "\n")
 		file.close()
