@@ -211,7 +211,7 @@ func test_eight_foes_round_a_closed_room() -> void:
 
 func test_eight_foes_behind_a_six_metre_wall() -> void:
 	# The player stands in front of the wall with the eight round him, then steps behind it: all eight lose the line on one frame.
-	var r := await _hold_cost("wall6x8", "wall6", _eight(), Vector3(0, 0, -3.2), _row(-5.6, 1.0), {"frame": 30, "to": Vector3(0, 0, 0.7)})
+	var r := await _hold_cost("wall6x8", "wall6", _eight(), Vector3(0, 0, -3.2), _row(-5.6, 1.0), {"frame": 30, "to": Vector3(0, 0, 0.7)}, 3)
 	_hold_rate(r, "wall6x8")
 
 
