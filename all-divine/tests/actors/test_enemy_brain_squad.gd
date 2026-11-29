@@ -141,3 +141,39 @@ func test_the_defaults_change_nothing() -> void:
 	assert_true(is_nan(brain.flank_angle), "no slot")
 	assert_eq(brain.commit_at, -1, "no commit")
 	assert_false(brain.flank_blocked, "and not held up on the way to one")
+
+
+func test_going_to_its_spot_it_goes_round_a_post_on_the_way_and_does_not_press_on_it() -> void:
+	# He stands at the origin; the Knuckle begins 6 m south of him and is sent to his east side: the straight way in passes a post that
+	# stands beside the line to him (so the line to him is clear and the ordinary way round does not come into it).
+	var arena := TestArena.make(self)
+	var abarax := TestArena.spawn(arena, _tough(ABARAX), Brain.new(), Vector3.ZERO, "Abarax")
+	var brain := EnemyBrain.new(load(BRAIN) as BrainDef, 7)
+	var knuckle := TestArena.spawn(arena, _tough(KNUCKLE), brain, Vector3(0, 0, 6), "Knuckle")
+	knuckle.place(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 6)))
+	TestArena.wall(arena, Vector3(1.15, 1.0, 3.0), Vector3(0.6, 2.0, 0.6))
+	brain.engage_now()
+	await frames(3)
+	brain.rest_for(1000.0)
+	brain.flank_angle = PI / 2.0
+	var spot := Vector3(brain.def.preferred_range, 0, 0)
+	var run := 0
+	var longest := 0
+	var last := knuckle.global_position
+	var arrived := -1
+	for i in 600:
+		await frames(1)
+		var touching := false
+		for c in knuckle.get_slide_collision_count():
+			var hit := knuckle.get_slide_collision(c)
+			if absf(hit.get_normal().y) < 0.5 and not hit.get_collider() is Actor:
+				touching = true
+		var moved := _flat(knuckle.global_position, last)
+		last = knuckle.global_position
+		run = run + 1 if brain.pushed.length() > 0.1 and touching and moved < 0.01 else 0
+		longest = maxi(longest, run)
+		if arrived < 0 and _flat(knuckle.global_position, spot) < 0.6:
+			arrived = i
+	assert_true(arrived >= 0 and arrived < 360, "it reaches its place east of him within 6 s (frame %d)" % arrived)
+	assert_true(longest <= 15, "and presses on the post no more than 15 frames on the way (%d)" % longest)
+	assert_true(abarax != null)

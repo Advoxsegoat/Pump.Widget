@@ -72,6 +72,8 @@ signal attack_chosen
 var flank_angle := NAN
 var commit_at := -1
 var flank_blocked := false
+## The stick its last think pushed (x, z; 0 for none): what a test reads to tell a foe that stands from one that is held.
+var pushed := Vector2.ZERO
 
 ## How far its heading swings when it re-angles.
 const REANGLE_DEG := 60.0
@@ -277,6 +279,7 @@ func think(actor: Actor, delta: float) -> Intent:
 		_turning_home -= delta
 		if mode == Mode.IDLE and intent.face_target == null:
 			_face_home(actor, intent)  # home: it turns to its post's facing over a few frames
+	pushed = intent.move
 	return intent
 
 

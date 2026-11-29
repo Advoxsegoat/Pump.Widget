@@ -203,10 +203,14 @@ func _physics_process(_delta: float) -> void:
 	for member in _fighters:
 		(member.brain as EnemyBrain).flank_angle = _given.get(member.get_instance_id(), NAN)
 	if _chain_end >= 0:
-		# A member that has chosen waits out the chain: its own rest and cooldown would let it throw a second blow among the others'.
+		# Every member of the chain waits for its beat, and waits out the chain once it has chosen: its own rest (which a finished attack
+		# sets again, over what was asked) would let it choose among the others' blows.
 		for member in _chain:
-			if is_instance_valid(member) and _chosen.has(member.get_instance_id()) and member.brain is EnemyBrain:
-				(member.brain as EnemyBrain).rest_for(HOLD_FRAMES / float(Engine.physics_ticks_per_second))
+			if not is_instance_valid(member) or not member.brain is EnemyBrain:
+				continue
+			var brain := member.brain as EnemyBrain
+			var frames_left := HOLD_FRAMES if _chosen.has(member.get_instance_id()) else maxi(brain.commit_at - Game.play_frames - 1, HOLD_FRAMES)
+			brain.rest_for(float(frames_left) / float(Engine.physics_ticks_per_second))
 		if Game.play_frames >= _chain_end:
 			_end_chain(true)
 

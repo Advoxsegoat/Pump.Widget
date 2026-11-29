@@ -68,7 +68,7 @@ static func yard(tc: TestCase, seed_number: int, player_brain: Brain, options :=
 
 ## The Rack Walk of the real stretch with the Pack standing in from its encounter (the only one that stands: the others are left out of a
 ## copy of the def), Abarax driven by `player_brain` at `at` facing `facing_deg` (a tough one unless `options.tough` is false), a started
-## run (no store) over `options.data` or a new game: {region, player, run, host, members, squad}. The Pack is at its posts, asleep to him
+## run over `options.data` or a new game, writing to `options.store` (none: it writes nothing): {region, player, run, host, members, squad}. The Pack is at its posts, asleep to him
 ## until it sees or hears him.
 static func rack_walk(tc: TestCase, seed_number: int, player_brain: Brain, at: Vector3, facing_deg := 90.0, options := {}) -> Dictionary:
 	Game.reset()
@@ -91,11 +91,21 @@ static func rack_walk(tc: TestCase, seed_number: int, player_brain: Brain, at: V
 			pack.append(enc)
 	stretch.encounters = pack
 	var data: SaveData = options.get("data", SaveData.new_game())
-	var run := StretchRun.start(region, player, stretch, null, data)
+	var run := StretchRun.start(region, player, stretch, options.get("store"), data)
 	player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(facing_deg)), at))
 	await tc.frames(2)
 	var host := run.encounters
 	return {region = region, player = player, run = run, host = host, members = host.foes(SQUAD), squad = host.squad(SQUAD)}
+
+
+## Takes the world of `w` (from `rack_walk`) away, so that its Pack does not go on fighting in the next one.
+static func free_walk(tc: TestCase, w: Dictionary) -> void:
+	if w.run != null:
+		(w.run as StretchRun).store = null  # (a run leaving the tree saves)
+	(w.region as Node).queue_free()
+	await tc.frames(2)
+	Game.reset()
+	Game.change(Game.State.PLAY)
 
 
 ## Takes the yard of `run` (from `yard`) away, so that its Pack does not go on fighting in the next one.

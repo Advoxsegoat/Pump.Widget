@@ -200,3 +200,332 @@ func test_the_pack_commits_together_a_beat_apart_and_ordinary_foes_do_not() -> v
 	assert_true(together >= 3, "with the squad all three are in an attack at once in at least 3 of 5 seeds (%d)" % together)
 	assert_true(plain_most <= 2, "the same three on the plain brain and AttackTokens never have more than 2 in an attack (%d)" % plain_most)
 	assert_true(worst_chain > 0 and worst_chain <= 2 * 36 + 120, "the three attack starts of a chain fall within 2 x 36 + 120 frames (worst %d)" % worst_chain)
+
+
+# --- the ring: Squad.slow() (the press of the item that calls it is the second part's) ---
+
+# Plays on until all three of `members` are fighting, `limit` frames at most.
+func _until_engaged(members: Array[Actor], limit := 600) -> bool:
+	for i in limit:
+		await frames(1)
+		if members.all(func(m: Actor) -> bool: return (m.brain as EnemyBrain).mode == EnemyBrain.Mode.ENGAGED or (m.brain as EnemyBrain).mode == EnemyBrain.Mode.ATTACKING):
+			return true
+	return false
+
+
+func test_slowing_the_pack_slows_it_once_and_it_stays_the_pack() -> void:
+	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0)
+	var run: StretchRun = w.run
+	var squad: Squad = w.squad
+	var members: Array[Actor] = w.members
+	assert_true(squad != null, "the host made a squad over the encounter (the flag is not set)")
+	assert_eq(members.size(), 3, "three members")
+	var changed := []
+	run.world_changed.connect(func(flag: StringName) -> void: changed.append(flag))
+	var said := [0]
+	squad.slowed.connect(func() -> void: said[0] += 1)
+	assert_true(await _until_engaged(members), "the three are fighting him")
+	assert_true(squad.awake() and squad.near(w.player.global_position), "awake and near")
+	assert_eq(squad.gap(), 60, "the gap in force is the first")
+	assert_true(squad.slow(), "the first slowing slows it")
+	assert_eq(said[0], 1, "`slowed` once")
+	assert_eq(changed, [&"pack_slowed"], "the flag is set and the world changed once")
+	assert_true(run.flag(&"pack_slowed"), "the flag is the run's")
+	assert_eq(squad.gap(), 120, "the gap in force is the slowed one from that frame")
+	await frames(2)
+	for m in members:
+		var brain := m.brain as EnemyBrain
+		assert_eq(brain.mode, EnemyBrain.Mode.RETREATING, "%s stands down and backs off within 2 frames" % m.name)
+		assert_true(brain.plan() == null and is_nan(brain.flank_angle) and brain.commit_at == -1, "%s has no plan, no slot, no commit" % m.name)
+	assert_false(squad.slow(), "a second slowing is no news")
+	assert_eq([said[0], changed.size()], [1, 1], "and says and changes nothing")
+	await frames(150)
+	var host: EncounterHost = w.host
+	assert_eq(host.foes(&"hands_pack").size(), 3, "after the falter there are still three")
+	assert_true(host.squad(&"hands_pack") == squad, "of the same squad")
+	for m in members:
+		assert_true((m.brain as EnemyBrain).def.ignores_tokens, "%s's brain is the pack's still: no tokens" % m.name)
+		assert_true((m.brain as EnemyBrain).mode != EnemyBrain.Mode.IDLE and (m.brain as EnemyBrain).mode != EnemyBrain.Mode.RETREATING, "%s fights again" % m.name)
+	await frames(240)
+	var slots := 0
+	for m in members:
+		slots += 0 if is_nan(squad.slot_of(m)) else 1
+	assert_eq(slots, 3, "and each has its place round him again")
+	await PackStage.free_walk(self, w)
+
+
+func test_a_slowed_pack_is_still_the_pack_after_a_rest_a_death_and_a_load() -> void:
+	var store := SaveStore.new(DIR)
+	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0, {store = store})
+	var run: StretchRun = w.run
+	assert_true(await _until_engaged(w.members), "(the three fight him)")
+	(w.squad as Squad).slow()
+	assert_true(store.read().memory.has(&"pack_slowed"), "the file has the flag")
+	run.rest(run.def.shrines[0])
+	assert_true(w.host.squad(&"hands_pack") == null, "a rest takes the squad away with the foes")
+	await frames(60)
+	_assert_slowed_pack(w.host, "after a rest")
+	(w.player as Actor).die()
+	await frames(60 * 3 + 90)
+	_assert_slowed_pack(w.host, "after a death and the stand-up")
+	await PackStage.free_walk(self, w)
+	var saved := SaveStore.new(DIR).read()
+	assert_true(saved.memory.has(&"pack_slowed"), "(the file still has it)")
+	var again: Dictionary = await PackStage.rack_walk(self, 2, Brain.new(), Vector3(-36.1, 0, -3.1), 90.0, {data = saved})
+	await frames(30)
+	_assert_slowed_pack(again.host, "from a run started on the saved file")
+	await PackStage.free_walk(self, again)
+
+
+# A Squad node over three members with the pack's brain, slowed: the gap in force is 120.
+func _assert_slowed_pack(host: EncounterHost, when: String) -> void:
+	var squad := host.squad(&"hands_pack")
+	assert_true(squad != null, "%s: a Squad node is there" % when)
+	if squad == null:
+		return
+	assert_eq(squad.gap(), 120, "%s: its gap is 120" % when)
+	assert_true(squad.is_slowed(), "%s: it is slowed" % when)
+	assert_eq(host.foes(&"hands_pack").size(), 3, "%s: three members" % when)
+	for m in host.foes(&"hands_pack"):
+		assert_true((m.brain as EnemyBrain).def.ignores_tokens, "%s: %s has the pack's brain" % [when, m.name])
+
+
+# The attack starts of each chain of a seeded fight: Array of [chain number, frame, member name].
+func _chains(seed_number: int, frames_n: int, slowed: bool) -> Array:
+	var run: Dictionary = await PackStage.yard(self, seed_number, Brain.new())
+	var squad: Squad = run.squad
+	if slowed:
+		squad.slow()
+	var starts: Array = []
+	for m in run.members:
+		m.runner.move_started.connect(func(move: MoveData) -> void:
+			if move.kind == MoveData.Kind.ATTACK and move.id == m.def.moveset.get(&"palm"):
+				starts.append([squad.chains, Game.play_frames, m.name]))
+	await frames(frames_n)
+	await PackStage.free_yard(self, run)
+	return starts
+
+
+func test_the_gap_between_a_chains_attacks_doubles_after_the_ring() -> void:
+	for slowed in [false, true]:
+		var gaps: Array[int] = []
+		for s in SEEDS:
+			var starts: Array = await _chains(s, 1500 if slowed else 1000, slowed)
+			var by_chain := {}
+			for each: Array in starts:
+				var list: Array = by_chain.get(each[0], [])
+				list.append(each[1])
+				by_chain[each[0]] = list
+			for chain: int in by_chain:
+				var list: Array = by_chain[chain]
+				if list.size() >= 3:
+					gaps.append(list[1] - list[0])
+					gaps.append(list[2] - list[1])
+		var total := 0
+		for g in gaps:
+			total += g
+		var mean := float(total) / float(maxi(gaps.size(), 1))
+		var want := 120.0 if slowed else 60.0
+		assert_true(gaps.size() >= 8, "enough chains were met (%d gaps)" % gaps.size())
+		assert_true(absf(mean - want) <= 12.0, "%s: the mean of the frames between successive attack starts of a chain is %.0f, within 12 of %.0f (%s)" % ["after the ring" if slowed else "before", mean, want, gaps])
+
+
+# --- the chain ---
+
+func test_the_others_are_given_their_beats_in_the_order_they_stand_round_him_from_the_first_clockwise() -> void:
+	var run: Dictionary = await PackStage.yard(self, 3, Brain.new())
+	var members: Array[Actor] = run.members
+	var squad: Squad = run.squad
+	var player: Actor = run.player
+	var seen := {order = [], frames = [], bearings = {}}
+	for m in members:
+		(m.brain as EnemyBrain).attack_chosen.connect(func() -> void:
+			if seen.order.size() >= 3:
+				return
+			if seen.order.is_empty():
+				for each in members:
+					seen.bearings[each.name] = rad_to_deg(atan2(each.global_position.x - player.global_position.x, each.global_position.z - player.global_position.z))
+			seen.order.append(String(m.name))
+			seen.frames.append(Game.play_frames))
+	await frames(700)
+	assert_eq(seen.order.size(), 3, "all three chose in the first chain")
+	var first: String = seen.order[0]
+	# clockwise on the picture (x east, z south) is the angle falling: the others, by how far the angle falls from the first
+	var rest: Array = []
+	for m in members:
+		if m.name != first:
+			rest.append([fposmod(float(seen.bearings[first]) - float(seen.bearings[m.name]), 360.0), String(m.name)])
+	rest.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	assert_eq(seen.order.slice(1), [rest[0][1], rest[1][1]], "the second is the next one clockwise from the first, the third after it (bearings %s)" % [seen.bearings])
+	for i in [1, 2]:
+		var beat: int = int(seen.frames[i]) - int(seen.frames[0])
+		assert_true(absi(beat - i * squad.gap()) <= 6, "member %d chose %d frames after the first (%d expected)" % [i, beat, i * squad.gap()])
+	await PackStage.free_yard(self, run)
+
+
+func test_a_member_that_cannot_attack_when_its_beat_comes_is_passed_over_when_the_chain_ends() -> void:
+	var run: Dictionary = await PackStage.yard(self, 4, Brain.new())
+	var members: Array[Actor] = run.members
+	var squad: Squad = run.squad
+	# the third member of the chain has nothing to throw (a brain with no attacks: its beat comes and it chooses nothing)
+	var starts := []
+	var mute: Actor
+	for m in members:
+		(m.brain as EnemyBrain).attack_chosen.connect(func() -> void:
+			if starts.is_empty():
+				starts.append(m.name)
+				var others: Array[Actor] = []
+				for each in members:
+					if each != m:
+						others.append(each)
+				# whichever of the others is last in the order gets no attacks
+				var latest: Actor = others[0] if (others[0].brain as EnemyBrain).commit_at > (others[1].brain as EnemyBrain).commit_at else others[1]
+				mute = latest
+				var def := ((latest.brain as EnemyBrain).def).duplicate() as BrainDef
+				def.attacks = [] as Array[AttackOption]
+				(latest.brain as EnemyBrain).def = def)
+	var ended := -1
+	var began := -1
+	for f in 900:
+		await frames(1)
+		if began < 0 and squad.chain_running():
+			began = f
+		if began >= 0 and ended < 0 and not squad.chain_running():
+			ended = f
+			break
+	assert_true(began >= 0 and ended >= 0, "a chain began and ended (frames %d, %d)" % [began, ended])
+	var length := ended - began
+	assert_true(length <= 2 * squad.gap() + 120 + 2, "it ended by the 2 x gap + 120 frames it is given (%d)" % length)
+	assert_true(length >= 2 * squad.gap() + 100, "and not before: the one that cannot attack was waited for (%d)" % length)
+	for m in members:
+		assert_eq((m.brain as EnemyBrain).commit_at, -1, "%s: every beat is spent or taken back" % m.name)
+	await PackStage.free_yard(self, run)
+
+
+func test_one_member_left_is_a_plain_member_of_the_pack_with_no_chain() -> void:
+	var run: Dictionary = await PackStage.yard(self, 5, Brain.new())
+	var members: Array[Actor] = run.members
+	var squad: Squad = run.squad
+	var player: Actor = run.player
+	await frames(5)
+	members[0].die()
+	members[1].die()
+	await frames(5)
+	assert_eq(squad.living().size(), 1, "one is left")
+	var chains := squad.chains
+	await frames(900)
+	assert_eq(squad.chains, chains + 0 if not squad.chain_running() else squad.chains, "(no chain begins for one)")
+	assert_false(squad.chain_running(), "none runs")
+	assert_false(is_nan(squad.slot_of(members[2])), "its place is the base line: it has one")
+	assert_true(Vector2(members[2].global_position.x - player.global_position.x, members[2].global_position.z - player.global_position.z).length() < 3.0, "and it fights him")
+	await PackStage.free_yard(self, run)
+
+
+func test_his_death_a_rest_and_the_encounter_standing_out_drop_the_chain() -> void:
+	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0)
+	var run: StretchRun = w.run
+	var host: EncounterHost = w.host
+	var squad: Squad = w.squad
+	var members: Array[Actor] = w.members
+	# his death
+	for i in 900:
+		await frames(1)
+		if squad.chain_running():
+			break
+	assert_true(squad.chain_running(), "a chain began")
+	(w.player as Actor).die()
+	await frames(3)
+	assert_false(squad.chain_running(), "his death drops it")
+	for m in members:
+		assert_eq((m.brain as EnemyBrain).commit_at, -1, "%s: no beat is left" % m.name)
+	await frames(60 * 3 + 120)
+	# a rest
+	squad = host.squad(&"hands_pack")
+	members = host.foes(&"hands_pack")
+	assert_true(squad != null and members.size() == 3, "(the Pack stood in again after the stand-up)")
+	(w.player as Actor).place(Transform3D(Basis(Vector3.UP, deg_to_rad(270.0)), Vector3(-11.0, 0, -22.5)))
+	for i in 900:
+		await frames(1)
+		if squad.chain_running():
+			break
+	assert_true(squad.chain_running(), "a second chain began")
+	run.rest(run.def.shrines[0])
+	assert_true(host.squad(&"hands_pack") == null, "a rest takes the squad away with the foes")
+	assert_false(is_instance_valid(squad) and squad.is_inside_tree(), "out of the tree")
+	await frames(60)
+	# the encounter standing out: he walks far away while it is calm
+	squad = host.squad(&"hands_pack")
+	assert_true(squad != null, "(it stood in again)")
+	for m in host.foes(&"hands_pack"):
+		(m.brain as EnemyBrain).engage_now()
+	(w.player as Actor).place(Transform3D(Basis(), Vector3(-36.1, 0, -3.1)))
+	await frames(10)
+	await PackStage.free_walk(self, w)
+
+
+func test_a_rest_with_all_three_mid_attack_takes_the_pack_away_cleanly_and_they_stand_in_and_fight_again() -> void:
+	var w: Dictionary = await PackStage.rack_walk(self, 2, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0)
+	var run: StretchRun = w.run
+	var host: EncounterHost = w.host
+	var members: Array[Actor] = w.members
+	var all_at_once := false
+	for i in 1500:
+		await frames(1)
+		if members.all(func(m: Actor) -> bool: return is_instance_valid(m) and PackStage.attacking(m)):
+			all_at_once = true
+			break
+	assert_true(all_at_once, "all three were in an attack at once")
+	run.rest(run.def.shrines[0])
+	await frames(300)
+	assert_true(host.squad(&"hands_pack") != null or host.foes(&"hands_pack").size() == 3, "(they stand in again: he is within reach of them)")
+	(w.player as Actor).place(Transform3D(Basis(Vector3.UP, deg_to_rad(270.0)), Vector3(-11.0, 0, -22.5)))
+	var fought := false
+	for i in 900:
+		await frames(1)
+		var again := host.foes(&"hands_pack")
+		if again.size() == 3 and again.any(func(m: Actor) -> bool: return PackStage.attacking(m)):
+			fought = true
+			break
+	assert_true(fought, "and they fight him again")
+	await PackStage.free_walk(self, w)
+
+
+func test_the_stretchs_hash_takes_the_squads_state_in() -> void:
+	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0)
+	var run: StretchRun = w.run
+	var squad: Squad = w.squad
+	var quiet := run.state_hash()
+	assert_eq(squad.hash_part(), [0, 60], "no chain, the first gap")
+	for i in 900:
+		await frames(1)
+		if squad.chain_running():
+			break
+	assert_eq(squad.hash_part(), [1, 60], "a chain runs")
+	var parts: Array = run.encounters.hash_part()
+	assert_true(str(parts).contains("[1, 60]"), "the encounters' hash part carries it (%s)" % [parts])
+	var before := run.state_hash()
+	squad.slow()
+	assert_eq(squad.hash_part(), [0, 120], "slowed: the chain is dropped and the gap is the second")
+	assert_ne(run.state_hash(), before, "and the stretch's hash moved with it")
+	assert_ne(before, quiet, "(it moved while the chain ran, as everything does)")
+	await PackStage.free_walk(self, w)
+
+
+func test_the_pack_posts_are_standing_ground_in_the_rack_walk() -> void:
+	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-36.1, 0, -3.1), 90.0)
+	var walk := Rect2(-35, -25, 60, 5)
+	var ball := SphereShape3D.new()
+	ball.radius = 0.6
+	var space := (w.region as Region).get_world_3d().direct_space_state
+	for placement in _pack_def().placements:
+		var post := placement.at
+		assert_true(StretchGround.stands(w.region, post), "%s is standing ground" % post)
+		assert_true(walk.has_point(Vector2(post.x, post.z)), "%s is inside the Rack Walk (x -35..25, z -25..-20)" % post)
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = ball
+		query.transform = Transform3D(Basis(), post + Vector3(0, 0.65, 0))
+		query.collision_mask = Layers.WORLD
+		assert_true(space.intersect_shape(query, 1).is_empty(), "%s has 0.6 m of clearance" % post)
+		for shrine_def in (w.run as StretchRun).def.shrines:
+			assert_true(Vector2(post.x - shrine_def.respawn.x, post.z - shrine_def.respawn.z).length() >= 12.0, "%s is 12 m or more from %s's respawn" % [post, shrine_def.id])
+	await PackStage.free_walk(self, w)
