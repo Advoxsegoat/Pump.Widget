@@ -1,0 +1,6 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "bell_gold"
+shading_mode = 0
+albedo_color = Color(0.87, 0.6, 0.54, 1)
