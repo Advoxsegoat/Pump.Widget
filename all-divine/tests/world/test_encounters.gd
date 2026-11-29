@@ -15,7 +15,7 @@ const DIR := "user://save_test/encounters"
 const SETTINGS_PATH := "user://settings_test.cfg"
 ## The foes the town may hold at this task.
 const EXISTING: Array[StringName] = [&"knuckle_1", &"knuckle_2", &"knuckle_blade", &"knuckle_drummer", &"knuckle_heavy"]
-const IDS: Array[StringName] = [&"street_pair", &"street_watch", &"lane_south", &"lane_north", &"rack_keeper", &"loop_straggler"]
+const IDS: Array[StringName] = [&"street_pair", &"street_watch", &"lane_south", &"lane_north", &"rack_keeper", &"loop_straggler", &"hands_pack"]
 ## The table (x, z, facing), after the owner's moves of two posts and the further 1.5 m and 1.3 m of loop_straggler and lane_north that
 ## test_encounter_feel asks for (a rest pressed at the edge of a shrine's reach must not have a post in the picture).
 const TABLE := {
@@ -25,6 +25,7 @@ const TABLE := {
 	&"lane_north": [[&"knuckle_drummer", 27.5, -48.5, 0.0]],
 	&"rack_keeper": [[&"knuckle_heavy", 8.0, -22.5, 90.0]],
 	&"loop_straggler": [[&"knuckle_1", -32.5, -17.5, 180.0]],
+	&"hands_pack": [[&"knuckle_2", -18.0, -22.5, 90.0], [&"knuckle_2", -22.0, -21.5, 90.0], [&"knuckle_2", -24.0, -23.5, 90.0]],
 }
 
 var _runs: Array[StretchRun] = []
@@ -142,7 +143,7 @@ func test_the_encounter_data_loads_and_uses_only_the_existing_foes() -> void:
 		assert_eq(enc.spawn_radius, 30.0, "%s stands in at 30 m" % id)
 		assert_eq(enc.despawn_radius, 44.0, "and out at 44 m")
 	var run_def := Registry.fetch(&"stretch", &"bilibara") as StretchDef
-	assert_eq(run_def.encounters.size(), 6, "the stretch lists the six")
+	assert_eq(run_def.encounters.size(), 7, "the stretch lists the six and, from Task 6, the Pack")
 	assert_true(seen.has(&"knuckle_1") and seen.has(&"knuckle_blade") and seen.has(&"knuckle_drummer") and seen.has(&"knuckle_heavy"),
 			"the four kinds of foe: the Knuckle, the blade, the Drummer, the heavy")
 	assert_true(_def(&"lane_north").sleeping, "the Drummer sleeps")

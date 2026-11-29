@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="StretchDef" load_steps=16 format=3]
+[gd_resource type="Resource" script_class="StretchDef" load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://world/stretch/stretch_def.gd" id="1_def"]
 [ext_resource type="Script" path="res://world/stretch/shrine_def.gd" id="2_shrine"]
@@ -15,6 +15,7 @@
 [ext_resource type="Resource" path="res://data/stretch/enc_lane_north.tres" id="11_e4"]
 [ext_resource type="Resource" path="res://data/stretch/enc_rack_keeper.tres" id="12_e5"]
 [ext_resource type="Resource" path="res://data/stretch/enc_loop_straggler.tres" id="13_e6"]
+[ext_resource type="Resource" path="res://data/stretch/enc_hands_pack.tres" id="14_e7"]
 
 [resource]
 script = ExtResource("1_def")
@@ -24,4 +25,4 @@ shrines = Array[ExtResource("2_shrine")]([ExtResource("3_a"), ExtResource("4_b")
 start_shrine = &"rose_a"
 gates = Array[ExtResource("5_gate")]([ExtResource("6_gs")])
 petals = ExtResource("6_petals")
-encounters = Array[ExtResource("7_enc")]([ExtResource("8_e1"), ExtResource("9_e2"), ExtResource("10_e3"), ExtResource("11_e4"), ExtResource("12_e5"), ExtResource("13_e6")])
+encounters = Array[ExtResource("7_enc")]([ExtResource("8_e1"), ExtResource("9_e2"), ExtResource("10_e3"), ExtResource("11_e4"), ExtResource("12_e5"), ExtResource("13_e6"), ExtResource("14_e7")])

@@ -60,6 +60,19 @@ var leash := INF
 var asleep := false
 var home_facing: Variant = null
 
+## A gank squad's hooks (F3 systems Task 6), all inert at their defaults. `flank_angle` is the world yaw in radians (0 = south, the way
+## `Vector2(sin a, cos a)` points, x east and z south) of the spot on the circle round its target where it stands: while engaged and not
+## planning an attack it goes to `target + Vector2(sin a, cos a) * preferred_range` (round him along that circle when it is near, a jog
+## when it is more than FLANK_JOG off, a walk within) and stands there once it is within FLANK_ARRIVE of it, going on again only when the
+## spot is FLANK_LEAVE away (the target moves, the squad moves the spot): a still target is ringed by members who stand. NAN: it spaces
+## itself and circles as ever. `commit_at` is a `Game.play_frames` count: from then on it chooses an attack whatever its rest, once (-1:
+## none). `attack_chosen` is said once each time it makes a plan. `flank_blocked` is set when its way to its spot has been blocked for
+## BLOCKED_AFTER (a wall, a prop, a body): whoever gave it the spot reads it and sets it false again.
+signal attack_chosen
+var flank_angle := NAN
+var commit_at := -1
+var flank_blocked := false
+
 ## How far its heading swings when it re-angles.
 const REANGLE_DEG := 60.0
 ## The stick: a jog to cover ground, a walk to settle into a range.
@@ -164,6 +177,14 @@ const HOME_ARRIVED := 0.6
 const HOME_GIVE_UP := 8.0
 ## It turns to its post's facing for this long once it is home (the turn itself is the body's, at its own rate).
 const HOME_TURN_SECONDS := 0.75
+## A member going to its spot (flank_angle) stands within FLANK_ARRIVE metres of it, sets off again beyond FLANK_LEAVE, and jogs while more
+## than FLANK_JOG off it. Its stick is bent round him at most as hard as FLANK_EASE metres of error say (a spiral in, not a corner).
+const FLANK_ARRIVE := 0.3
+const FLANK_LEAVE := 0.8
+const FLANK_JOG := 3.0
+const FLANK_EASE := 1.5
+## A ball asked about a spot is lifted this far (metres) so that the floor under it is not what it touches.
+const SLOT_LIFT := 0.15
 
 var def: BrainDef
 var rng := RandomNumberGenerator.new()
@@ -230,6 +251,8 @@ const HOME_GO_NONE := 100.0  # and from which there is none (it turns on the spo
 var _pivoting := false  # a foe with a post has just engaged and has not yet turned to face its target (see think)
 var _turning_home := 0.0  # seconds left that it faces home_facing
 var _alarm := false  # woken or alarmed: it engages on its next think, if it has a target
+var _flanking := false  # walking to its flank spot (see _flank)
+var _slot_query: PhysicsShapeQueryParameters3D  # the ball slot_stands asks with, kept
 
 
 func _init(brain_def: BrainDef, seed_value: int) -> void:
@@ -306,7 +329,7 @@ func _think(actor: Actor, delta: float) -> Intent:
 	_rest -= delta
 	if _go_round(actor, intent, delta):
 		return intent
-	if _plan == null and _rest <= 0.0:
+	if _plan == null and ((_rest <= 0.0 and _at_flank_spot(actor)) or _committed()):
 		_choose(actor)
 	if _plan != null:
 		_close_in(actor, intent, delta)
@@ -357,6 +380,58 @@ func engage_now() -> void:
 ## Whether it is walking home (it ignores its target while it does).
 func going_home() -> bool:
 	return _homing
+
+
+## A squad's falter (F3 systems Task 6): whatever it was planning or throwing is off and its token is back, its flank spot and its commit are
+## let go, and it backs off from its target (RETREATING: it turns and runs, as a hurt foe does) for at least `frames` physics frames, then
+## fights again as its def says. One that is not fighting (idle, noticing) only lets go of its spot and its commit.
+func scatter(frames: int) -> void:
+	flank_angle = NAN
+	commit_at = -1
+	flank_blocked = false
+	_flanking = false
+	if mode == Mode.IDLE or mode == Mode.NOTICING or _self == null:
+		return
+	_stand_down(_self)
+	_holding = &""
+	_backing = false
+	_back_off_due = false
+	mode = Mode.RETREATING
+	_retreat_left = (float(frames) + 0.5) / float(Engine.physics_ticks_per_second)
+
+
+## Whether the spot on the circle round its target at `angle` (a world yaw, as `flank_angle`) is ground for a body with `room` metres to
+## spare: nothing on the `world` layer within `room` of a ball at knee height, ground under it, and (with `lit`) a line from there to the
+## target and a way in that a body can walk (`_goal_at`). What a squad asks before it sends a member to a spot.
+func slot_stands(angle: float, room := ROUND_BODY, lit := true) -> bool:
+	if _self == null or target == null or not is_instance_valid(target):
+		return false
+	var space := _self.get_world_3d().direct_space_state
+	var there := Vector2(target.global_position.x, target.global_position.z) + Vector2(sin(angle), cos(angle)) * def.preferred_range
+	var y := _self.global_position.y
+	if _slot_query == null:
+		_slot_query = PhysicsShapeQueryParameters3D.new()
+		_slot_query.shape = SphereShape3D.new()
+		_slot_query.collision_mask = Layers.WORLD
+	(_slot_query.shape as SphereShape3D).radius = room
+	_slot_query.transform = Transform3D(Basis(), Vector3(there.x, y + room + SLOT_LIFT, there.y))
+	if not space.intersect_shape(_slot_query, 1).is_empty() or not _ground_at(space, there, y):
+		return false
+	return not lit or _goal_at(space, there, y, [_self.get_rid(), target.get_rid()])
+
+
+# Whether it has no flank spot or stands within FLANK_LEAVE of it: a member that is still on its way to its place in the ring does not choose
+# an attack by itself (only its commit says so), so that a squad's blows come from the ring one after another, not from wherever each
+# happened to be when its rest ran out.
+func _at_flank_spot(actor: Actor) -> bool:
+	if is_nan(flank_angle) or target == null:
+		return true
+	return (_flat(actor, target.global_position) + Vector2(sin(flank_angle), cos(flank_angle)) * def.preferred_range).length() <= FLANK_LEAVE
+
+
+# Whether its commit frame has come (see `commit_at`).
+func _committed() -> bool:
+	return commit_at >= 0 and Game.play_frames >= commit_at
 
 
 # --- target and perception ---
@@ -448,6 +523,9 @@ func _space(actor: Actor, intent: Intent, delta: float) -> void:
 	var distance := to.length()
 	if distance < 1e-4:
 		return
+	if not is_nan(flank_angle):
+		_flank(actor, intent, delta, to, distance)
+		return
 	var toward := to / distance
 	var error := absf(distance - def.preferred_range)
 	if error <= (SETTLE_WITHIN if _settling else def.range_tolerance):
@@ -475,6 +553,34 @@ func _space(actor: Actor, intent: Intent, delta: float) -> void:
 	_head(intent, toward if distance > def.preferred_range else -toward, error - SETTLE_WITHIN)
 	if _watch_blocked(actor, intent, delta):
 		_reangle()
+
+
+# Goes to its flank spot, the point of the circle round the target at preferred_range that `flank_angle` names, and stands there: the stick
+# is bent round him by how far round it still has to go (arc) and in or out by how far it is from the circle, so it goes round him at the
+# range it keeps and never straight through him; a jog when it is more than FLANK_JOG off the spot and a walk within; it stops within
+# FLANK_ARRIVE and sets off again only beyond FLANK_LEAVE. Blocked for BLOCKED_AFTER (the stick pushed, the body going nowhere), it says
+# so in `flank_blocked` for whoever gave it the spot.
+func _flank(actor: Actor, intent: Intent, delta: float, to: Vector2, distance: float) -> void:
+	var ring := def.preferred_range
+	var spot := to + Vector2(sin(flank_angle), cos(flank_angle)) * ring  # from the actor to the spot
+	var error := spot.length()
+	if error <= FLANK_ARRIVE or (not _flanking and error <= FLANK_LEAVE):
+		_flanking = false
+		_blocked = 0.0
+		return
+	_flanking = true
+	var toward := to / distance
+	var bearing := atan2(-to.x, -to.y)  # of the actor, seen from the target
+	var arc := wrapf(flank_angle - bearing, -PI, PI)
+	var round_way := Vector2(cos(bearing), -sin(bearing)) * signf(arc)  # along the circle toward the spot
+	var k_round := clampf(absf(arc) * ring / FLANK_EASE, 0.0, 1.0)
+	var k_in := clampf((distance - ring) / FLANK_EASE, -1.0, 1.0)
+	var way := round_way * k_round + toward * k_in
+	if way.length() < 1e-3:
+		way = spot.normalized()
+	intent.move = way.normalized() * (JOG_PUSH if error > FLANK_JOG else WALK_PUSH)
+	if _watch_blocked(actor, intent, delta):
+		flank_blocked = true
 
 
 # Sets the stick toward `heading` (swung by any re-angling), jogging while more than WALK_WITHIN from where it is going.
@@ -704,6 +810,7 @@ func _choose(actor: Actor) -> void:
 	elif chosen.tokens != 1 and not def.ignores_tokens:
 		AttackTokens.take_for(actor, target, chosen.tokens)  # it holds what it needs from now on: no other enemy begins an attack
 	_plan = chosen
+	commit_at = -1
 	_approach = 0.0
 	_backed_up = 0.0
 	_backing_up_for = 0.0
@@ -719,6 +826,7 @@ func _choose(actor: Actor) -> void:
 		_presses.append(StringName(action))
 	if rng.randf() < def.extend_combo_chance and not chosen.combo.is_empty():
 		_presses.append(StringName(chosen.combo[chosen.combo.size() - 1]))
+	attack_chosen.emit()
 
 
 # Closes or backs off into the chosen option's range and throws it there, square enough to the target.

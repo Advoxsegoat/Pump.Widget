@@ -27,6 +27,7 @@ const STREAM_EVERY := 15
 var run: StretchRun
 
 var _foes := {}  # encounter id -> Array[Actor] (its stood-in foes, in order, dead or alive)
+var _squads := {}  # encounter id -> Squad (the encounters that have one, from the last foe made until the encounter is taken away)
 var _killed := {}  # encounter id -> Array[int] (placement indices fallen since the last reset, sorted)
 var _counted := -1  # the Game.play_frames last counted
 var _to_make: Array = []  # [EncounterDef, placement index] still to be made, one on each play frame
@@ -77,6 +78,23 @@ func stands(id: StringName) -> bool:
 	return _foes.has(id)
 
 
+## The squad over encounter `id`'s foes (Task 6), or null: it is there from the moment the last foe is made until the encounter is taken
+## away.
+func squad(id: StringName) -> Squad:
+	var found: Squad = _squads.get(id)
+	return found if is_instance_valid(found) else null
+
+
+## Every squad there is now, in the stretch's order.
+func squads() -> Array[Squad]:
+	var out: Array[Squad] = []
+	for enc in run.def.encounters:
+		var found := squad(enc.id)
+		if found != null:
+			out.append(found)
+	return out
+
+
 ## Every foe is taken away as `Arena.clear_foes` takes one (pairs ended, the player's move stopped if he was in one, his lock and the
 ## camera's lean let go, out of the tree before it is freed), the fallen forgotten (here and in the saved game); the next streaming stands
 ## the encounters near him in again. Run on `world_reset`: a rest and the stand-up after a death.
@@ -84,6 +102,7 @@ func reset_all() -> void:
 	for enc in run.def.encounters:
 		_remove(enc.id)
 	_foes.clear()
+	_squads.clear()
 	_to_make.clear()
 	_killed.clear()
 	run.data.fallen.clear()
@@ -94,7 +113,11 @@ func reset_all() -> void:
 func hash_part() -> Array:
 	var parts: Array = []
 	for enc in run.def.encounters:
-		parts.append([String(enc.id), 1 if _foes.has(enc.id) else 0, Array(killed(enc.id))])
+		var part := [String(enc.id), 1 if _foes.has(enc.id) else 0, Array(killed(enc.id))]
+		var over := squad(enc.id)
+		if over != null:
+			part.append(over.hash_part())
+		parts.append(part)
 	return parts
 
 
@@ -165,7 +188,19 @@ func _make_next() -> void:
 	for waiting: Array in _to_make:
 		if (waiting[0] as EncounterDef).id == enc.id:
 			return
+	_make_squad(enc)
 	spawned.emit(enc.id, foes(enc.id))
+
+
+# A squad over the foes of `enc`, if it has one (a squad whose flag is set stands as a slowed one).
+func _make_squad(enc: EncounterDef) -> void:
+	if enc.squad == null:
+		return
+	var over := Squad.new()
+	over.name = "Squad_%s" % enc.id
+	add_child(over)
+	over.attach(foes(enc.id), enc.squad, run)
+	_squads[enc.id] = over
 
 
 # Every foe in the queue at once (the game's first frame).
@@ -273,6 +308,11 @@ func _on_player_fell() -> void:
 # Takes the foes of `id` out of the game as Arena.clear_foes does.
 func _remove(id: StringName) -> void:
 	_to_make = _to_make.filter(func(waiting: Array) -> bool: return (waiting[0] as EncounterDef).id != id)
+	var over := squad(id)
+	if over != null:
+		remove_child(over)
+		over.queue_free()
+	_squads.erase(id)
 	for foe: Actor in _foes.get(id, []):
 		if not is_instance_valid(foe):
 			continue
