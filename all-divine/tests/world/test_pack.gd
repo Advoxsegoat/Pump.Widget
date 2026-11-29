@@ -345,6 +345,35 @@ func test_the_ring_staggers_the_pack_where_it_stands_and_then_they_fight_as_the_
 		assert_true((m.brain as EnemyBrain).def.ignores_tokens, "%s's brain is the pack's" % m.name)
 
 
+# --- the falter's hold ---
+
+func test_no_member_starts_an_attack_through_the_whole_hold_of_a_falter() -> void:
+	# The hold is `falter_frames`; the brain's own rest between attacks (half a second) would let them throw a blow within the 48 frames of
+	# the stagger and the rest. With the hold set long (a copy of the squad's def, 300 frames: without the gate they throw their first blow at about frame 195, so 300 leaves a wide margin) nobody attacks until it is over, then one does.
+	var w: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-11.0, 0, -22.5), 270.0)
+	var squad: Squad = w.squad
+	var members: Array[Actor] = w.members
+	squad.def = squad.def.duplicate() as SquadDef
+	squad.def.falter_frames = 300
+	assert_true(await _until_engaged(members), "(the three fight him)")
+	await frames(30)
+	var starts: Array[int] = []
+	var begin := Game.play_frames
+	for m in members:
+		m.runner.move_started.connect(func(move: MoveData) -> void:
+			if move.kind == MoveData.Kind.ATTACK:
+				starts.append(Game.play_frames - begin))
+	assert_true(squad.slow(), "the squad slows: the hold begins")
+	for i in 430:
+		await frames(1)
+	starts.sort()
+	print("PACK falter hold: falter_frames 300, attacks started at frames %s after it" % [starts])
+	assert_true(not starts.is_empty(), "they fight again after the hold")
+	assert_true(starts.is_empty() or starts[0] >= 299, "no attack starts before the hold is over (the first at frame %s of 300)" % [starts[0] if not starts.is_empty() else -1])
+	assert_true(starts.is_empty() or starts[0] <= 420, "and one does within 120 frames after it (the first at frame %s)" % [starts[0] if not starts.is_empty() else -1])
+	await PackStage.free_walk(self, w)
+
+
 # --- the Bell's press: the item button on a run (Interactor -> StretchRun.use_item) ---
 
 func _bell_data() -> SaveData:
@@ -428,6 +457,24 @@ func test_the_bell_does_nothing_to_a_pack_asleep_or_out_of_reach_and_nothing_wit
 	assert_false(squad.is_slowed(), "asleep: it is not slowed")
 	assert_false((w.run as StretchRun).flag(&"pack_slowed"), "and no flag is set")
 	await PackStage.free_walk(self, w)
+	# asleep within reach: he stands 13 m from the first post, facing away from it; the Pack has not seen him, and the Bell's ring (it
+	# sounds and shows) slows nothing: `near()` would say yes, so what answers is `awake()`
+	var close: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(-5.0, 0, -22.5), 90.0, {data = _bell_data()})
+	var close_squad: Squad = close.squad
+	assert_false(close_squad.awake(), "(the Pack is asleep to him)")
+	assert_true(close_squad.near(close.player.global_position), "(and he is within its reach: 13 m from the first post)")
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	var close_rung := false
+	for i in 3:
+		await frames(1)
+		close_rung = close_rung or Sfx.last_played().has(&"rose_bell")
+	InputFeed.release()
+	assert_true(close_rung, "asleep and near: the ring still sounds")
+	assert_eq(get_tree().get_nodes_in_group(GroundWave.GROUP).size(), 1, "and shows")
+	assert_false(close_squad.awake(), "(still asleep)")
+	assert_false(close_squad.is_slowed(), "asleep and within reach: it is not slowed")
+	assert_false((close.run as StretchRun).flag(&"pack_slowed"), "and no flag is set")
+	await PackStage.free_walk(self, close)
 	# out of reach: awake, but 17 m or more from the nearest of them
 	var far: Dictionary = await PackStage.rack_walk(self, 1, Brain.new(), Vector3(0.0, 0, -22.5), 270.0, {data = _bell_data()})
 	var far_squad: Squad = far.squad
@@ -722,8 +769,14 @@ func test_his_death_a_rest_and_the_encounter_standing_out_drop_the_chain() -> vo
 	assert_true(squad != null, "(it stood in again)")
 	for m in host.foes(&"hands_pack"):
 		(m.brain as EnemyBrain).engage_now()
-	(w.player as Actor).place(Transform3D(Basis(), Vector3(-36.1, 0, -3.1)))
-	await frames(10)
+	(w.player as Actor).place(Transform3D(Basis(), Vector3(30.0, 0, -2.5)))  # 52 m from the posts: past the 44 m the encounter stands out at
+	for i in 3000:  # (the Pack leaves off, walks home, stands idle: then the encounter stands out)
+		await frames(1)
+		if host.foes(&"hands_pack").is_empty():
+			break
+	assert_true(host.foes(&"hands_pack").is_empty(), "(the encounter stood out: its foes are gone)")
+	assert_true(host.squad(&"hands_pack") == null, "the encounter standing out takes its squad away with it")
+	assert_false(is_instance_valid(squad) and squad.is_inside_tree(), "and the squad is out of the tree")
 	await PackStage.free_walk(self, w)
 
 

@@ -143,6 +143,48 @@ func test_a_still_target_is_ringed_by_members_who_stand_on_the_rack_walk() -> vo
 	_write()
 
 
+func test_a_slot_moved_by_less_than_the_dead_band_does_not_move_the_member_and_one_moved_by_more_does() -> void:
+	# The dead band (Squad.DEAD_BAND_DEG): a member keeps the spot it has while the slot it is asked for is within the band of it. The
+	# fight settles; then every member's slot (its ideal) is moved round the circle by less than the band and the circle looked at again:
+	# no spot changes. Moved by more than the band, the spots follow. (The slots are only moved when the set that fights changes or the
+	# target moves, which a still fight does not do: so the test sets them, as a set change would.)
+	var w: Dictionary = await PackStage.rack_walk(self, 2, Brain.new(), Vector3(-5.0, 0, -22.5), 270.0)
+	var members: Array[Actor] = w.members
+	var squad: Squad = w.squad
+	await frames(90)
+	for m in members:
+		(m.brain as EnemyBrain).engage_now()
+	await frames(5)
+	for m in members:
+		(m.brain as EnemyBrain).rest_for(100000.0)
+	await frames(240)
+	var settled := {}
+	for m in members:
+		assert_false(is_nan(squad.slot_of(m)), "(%s has a place)" % m.name)
+		settled[m.get_instance_id()] = squad.slot_of(m)
+	var band := Squad.DEAD_BAND_DEG
+	assert_true(band > 8.0 and band < 14.0, "(the band is about 10 degrees: %.1f; the test asks 8 and 14)" % band)
+	for step: float in [8.0, -8.0]:
+		for m in members:
+			squad._ideal[m.get_instance_id()] = float(settled[m.get_instance_id()]) + deg_to_rad(step)
+		squad._look(true)
+		var moved := 0.0
+		for m in members:
+			moved = maxf(moved, absf(rad_to_deg(wrapf(squad.slot_of(m) - float(settled[m.get_instance_id()]), -PI, PI))))
+		_lines.append("dead band: slots asked %+.1f degrees off, the most any spot moved %.1f degrees (band %.0f)" % [step, moved, band])
+		assert_true(moved <= band, "slots asked %+.1f degrees off (inside the %.0f degree band): no spot moves by more than the band (%.1f)" % [step, band, moved])
+		assert_true(moved < 0.01, "in fact none moves (%.2f degrees)" % moved)
+	for m in members:
+		squad._ideal[m.get_instance_id()] = float(settled[m.get_instance_id()]) + deg_to_rad(14.0)
+	squad._look(true)
+	var followed := 0
+	for m in members:
+		followed += 1 if absf(rad_to_deg(wrapf(squad.slot_of(m) - float(settled[m.get_instance_id()]), -PI, PI))) > 0.5 else 0
+	assert_true(followed >= 1, "slots asked 14 degrees off (past the band): a spot follows (%d of 3 moved)" % followed)
+	await PackStage.free_walk(self, w)
+	_write()
+
+
 func test_a_slot_that_moves_with_a_walking_target_moves_the_member_the_way_it_walks_and_it_stands_again() -> void:
 	# He walks 6 m along the alley and stops: a member's slot goes with him, and when he stops it is still within 5 s.
 	var w: Dictionary = await PackStage.rack_walk(self, 3, Brain.new(), Vector3(-9.0, 0, -22.5), 270.0)

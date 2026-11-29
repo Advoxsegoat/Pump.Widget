@@ -3,7 +3,12 @@ extends TestCase
 ## every blow (tests/support/parry_bot.gd: it turns to the foe whose blow lands next and taps guard so that the parry window covers it,
 ## honouring the parry refresh) gets through the Pack's first whole chain, all three members' attacks, without a blow landing on him.
 ## Played in the training yard with the squad attached and on the Rack Walk, five seeds each, before the Bell's ring and after it
-## (`Squad.slow()`). Seeded fights are not the same on every machine, so each place must see at least 3 of 5 seeds through (the aim and
+## (`Squad.slow()`).
+##
+## The ParryBot is perfect play, not a person's: it reads each clip's marks (hitbox_on) and the move's elapsed time, taps guard five frames
+## before the blow lands, and turns on the foe's mind (`brain.plan()`), which no player can see. What this proves is that the beat (the gap
+## between one member's attack and the next one's start) leaves room for a flawless player to turn and parry every blow; not what a person
+## does with it (the reviewer's reaction probe: a person's 10 to 14 frame reaction stops about 10 of the first 15 blows). Seeded fights are not the same on every machine, so each place must see at least 3 of 5 seeds through (the aim and
 ## the count measured here: 5 of 5; the report says), and the failing seeds say what hit him.
 
 const SEEDS: Array[int] = [1, 2, 3, 4, 5]
