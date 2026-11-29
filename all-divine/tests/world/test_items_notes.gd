@@ -39,7 +39,7 @@ func _clean() -> void:
 
 
 # The game's scene with the stretch, no foe standing in it, writing to DIR ("continue": the saved game there, or a new one).
-func _game(start: Vector3 = Vector3.ZERO) -> Main:
+func _game(start: Vector3 = Vector3.ZERO, quiet := true) -> Main:
 	Game.reset()
 	Game.change(Game.State.PLAY)
 	var main := (load(MAIN) as PackedScene).instantiate() as Main
@@ -47,7 +47,8 @@ func _game(start: Vector3 = Vector3.ZERO) -> Main:
 	main.stretch_start = "continue"
 	track(main)
 	await frames(3)
-	StretchQuiet.empty(main)
+	if quiet:
+		StretchQuiet.empty(main)
 	main.player.place(Transform3D(Basis(Vector3.UP, PI), start))
 	main.camera_rig.snap_now()
 	await frames(3)
@@ -227,12 +228,12 @@ func test_pressing_item_with_nothing_held_does_nothing() -> void:
 	assert_eq(main.player.runner.current, null, "and no move: it never takes control")
 
 
-func _game_with_bell(start: Vector3) -> Main:
+func _game_with_bell(start: Vector3, quiet := true) -> Main:
 	var data := SaveData.new_game()
 	data.add_item(&"rose_bell")
 	data.memory.set_flag(&"taken:rose_bell")
 	assert_eq(SaveStore.new(DIR).write(data), OK, "(the saved game holds the Bell)")
-	return await _game(start)
+	return await _game(start, quiet)
 
 
 func test_a_ring_is_seen_and_heard_and_the_control_is_back_that_frame() -> void:
@@ -282,6 +283,33 @@ func test_a_ring_with_a_foe_on_him_works_the_same() -> void:
 		rung = rung or Sfx.last_played().has(&"rose_bell")
 	InputFeed.release()
 	assert_true(rung, "nothing is refused with a foe on him")
+
+
+func test_the_first_ring_shows_the_hud_line_and_a_later_one_does_not() -> void:
+	var main := await _game_with_bell(Vector3(-11.0, 0.0, -22.5), false)
+	StretchQuiet.only(main, &"hands_pack")
+	main.player.set_brain(Brain.new())
+	main.player.stats.max_hp = 1.0e9
+	main.player.stats.hp = 1.0e9
+	main.player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(270.0)), Vector3(-11.0, 0.0, -22.5)))
+	var hud := _hud(main)
+	var pack := main.stretch.encounters.foes(&"hands_pack")
+	for i in 120:
+		await frames(1)
+		pack = main.stretch.encounters.foes(&"hands_pack")
+		if pack.size() == 3:
+			break
+	assert_eq(pack.size(), 3, "(the Pack stood in)")
+	for m in pack:
+		(m.brain as EnemyBrain).engage_now()
+	await frames(20)
+	assert_eq(hud.line_text(), "", "(no line yet)")
+	await _press(&"item")
+	assert_eq(hud.line_text(), "The Pack falters.", "the first ring shows the line")
+	await frames(130)
+	assert_eq(hud.line_text(), "", "(it goes after 120 frames)")
+	await _press(&"item")
+	assert_eq(hud.line_text(), "", "a later ring shows no line")
 
 
 func test_a_man_reading_the_notice_wakes_nobody() -> void:

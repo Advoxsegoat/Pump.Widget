@@ -631,6 +631,40 @@ func test_a_member_that_cannot_attack_when_its_beat_comes_is_passed_over_when_th
 	await PackStage.free_yard(self, run)
 
 
+func test_a_member_that_dies_in_the_middle_of_a_chain_does_not_hold_the_chain_up() -> void:
+	# (a requirement of the brief's section d the first part had no test for: a member that cannot attack when its beat comes, dead)
+	var run: Dictionary = await PackStage.yard(self, 2, Brain.new())
+	var members: Array[Actor] = run.members
+	var squad: Squad = run.squad
+	var began := -1
+	for f in 900:
+		await frames(1)
+		if squad.chain_running():
+			began = f
+			break
+	assert_true(began >= 0, "a chain began")
+	var follower: Actor = null
+	for m in members:
+		if (m.brain as EnemyBrain).commit_at > Game.play_frames:
+			follower = m
+	assert_true(follower != null, "(one of the others is still waiting for its beat)")
+	follower.die()
+	var ended := -1
+	for f in 2 * squad.gap() + 200:
+		await frames(1)
+		if not squad.chain_running():
+			ended = f
+			break
+	assert_true(ended >= 0 and ended <= 2 * squad.gap() + 130, "the chain ends in its time without the dead one (frame %d)" % ended)
+	assert_eq(squad.living().size(), 2, "two are left")
+	for m in squad.living():
+		assert_eq((m.brain as EnemyBrain).commit_at, -1, "%s has no beat left" % m.name)
+	var chains := squad.chains
+	await frames(600)
+	assert_true(squad.chains > chains, "and the two go on chaining (%d chains more)" % (squad.chains - chains))
+	await PackStage.free_yard(self, run)
+
+
 func test_one_member_left_is_a_plain_member_of_the_pack_with_no_chain() -> void:
 	var run: Dictionary = await PackStage.yard(self, 5, Brain.new())
 	var members: Array[Actor] = run.members
