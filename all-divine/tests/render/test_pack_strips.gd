@@ -1,0 +1,143 @@
+extends TestCase
+## What the Hand's Pack does as the game draws it (xvfb, gl_compatibility; F3 systems Task 6, Part 1), on a real Main in the stretch with
+## only the Pack standing, saved as strips in out/story/ for a person to look at: the three read as three (their hoods), and nobody slides,
+## snaps, shuffles, crosses another or presses on a wall. Each tile is a crop of the game's 640 x 360 picture round him (the whole picture
+## for the approach, 288 x 162 drawn at x2 while they ring him, 400 x 225 while they back off), a frame every few physics frames. What a
+## machine checks: no tile is black, the three are inside every close crop, and the numbers of tests/world/test_pack_feel.gd (the same
+## fights, measured).
+##
+##   pack_engage.png   he walks west along the Rack Walk and the Pack, posted at its west end, sees him, turns and comes
+##   pack_chain.png    its first chain on a player who parries every blow: the three take their places, then one blow after another a beat apart
+##   pack_falter.png   the same, and a test calls slow() (the Bell's ring): they stand down and back off, then come again
+##   pack_wall.png     him against the alley's north wall: the Pack in 2.4 m between him and the wall's other side
+
+const MAIN := "res://main/main.tscn"
+const OUT := "out/story"
+const SMALL := Vector2i(640, 360)
+const CLOSE := Vector2i(288, 162)
+const WIDE := Vector2i(400, 225)
+const WHOLE := Vector2i(640, 360)
+
+var main: Main
+
+
+func after_each() -> void:
+	InputFeed.release()
+	Game.reset()
+	get_window().size = Vector2i(1920, 1080)
+
+
+func _game(start: Vector3, facing_deg: float) -> void:
+	Game.reset()
+	StretchRun.start_seed(1)
+	get_window().size = SMALL
+	main = (load(MAIN) as PackedScene).instantiate() as Main
+	main.save_dir = "user://save_test/pack_strips"
+	main.stretch_start = "new"
+	track(main)
+	await frames(Rig.WARM_FRAMES + 6)
+	StretchQuiet.only(main, &"hands_pack")
+	main.player.stats.max_hp = 1.0e9
+	main.player.stats.hp = 1.0e9
+	main.player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(facing_deg)), start))
+	main.camera_rig.snap_now()
+	await frames(30)
+
+
+func _pack() -> Array[Actor]:
+	return main.stretch.encounters.foes(&"hands_pack")
+
+
+# A crop of `size` of the picture round him (the whole picture when it is that size); with `within`, the three must be inside it.
+func _crop(size: Vector2i, within: bool) -> Image:
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	var picture := get_viewport().get_texture().get_image()
+	picture.convert(Image.FORMAT_RGBA8)
+	var at := main.camera_rig.camera.unproject_position(main.player.global_position + Vector3.UP * 0.9) + Vector2(PixelSnap.MARGIN, PixelSnap.MARGIN)
+	var corner := Vector2i(at) - size / 2
+	corner = corner.clamp(Vector2i.ZERO, Vector2i(picture.get_size()) - size)
+	var shown := Rect2i(corner, size)
+	if within:
+		for foe in _pack():
+			var head := main.camera_rig.camera.unproject_position(foe.global_position + Vector3.UP * 1.0) + Vector2(PixelSnap.MARGIN, PixelSnap.MARGIN)
+			assert_true(shown.has_point(Vector2i(head)), "%s is inside the crop (%s in %s)" % [foe.name, head, shown])
+	return picture.get_region(shown)
+
+
+func _save(name: String, crops: Array[Image], columns: int, zoom: float) -> void:
+	var tile := Vector2i(Vector2(crops[0].get_size()) * zoom)
+	var rows := ceili(float(crops.size()) / columns)
+	var sheet := Image.create(tile.x * mini(crops.size(), columns), tile.y * rows, false, Image.FORMAT_RGBA8)
+	var dark := 0
+	for i in crops.size():
+		var image := crops[i].duplicate() as Image
+		var sum := 0.0
+		for y in range(0, image.get_height(), 8):
+			for x in range(0, image.get_width(), 8):
+				sum += image.get_pixel(x, y).get_luminance()
+		dark += 1 if sum < 1.0 else 0
+		image.resize(tile.x, tile.y, Image.INTERPOLATE_NEAREST)
+		sheet.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i((i % columns) * tile.x, (i / columns) * tile.y))
+	var folder := ProjectSettings.globalize_path("res://").path_join(OUT)
+	DirAccess.make_dir_recursive_absolute(folder)
+	assert_eq(dark, 0, "%s: no tile is black" % name)
+	assert_eq(sheet.save_png(folder.path_join("%s.png" % name)), OK, "saved %s" % name)
+
+
+# `count` tiles of `size`, one every `step` physics frames.
+func _tiles(count: int, step: int, size: Vector2i, within: bool) -> Array[Image]:
+	var crops: Array[Image] = []
+	for k in count:
+		crops.append(await _crop(size, within))
+		await frames(step)
+	return crops
+
+
+func test_the_pack_engages_him_on_the_rack_walk_from_the_east() -> void:
+	await _game(Vector3(2.0, 0, -22.5), 270.0)
+	var walker := TestEncounterWalker.new()
+	walker.points = [Vector3(-10.0, 0, -22.5)] as Array[Vector3]
+	main.player.set_brain(walker)
+	var guard := 0
+	while guard < 900 and not _pack().any(func(m: Actor) -> bool: return (m.brain as EnemyBrain).mode == EnemyBrain.Mode.ENGAGED):
+		await frames(1)
+		guard += 1
+	assert_true(guard < 900, "the Pack saw him and engaged (%d frames)" % guard)
+	main.player.set_brain(Brain.new())
+	_save("pack_engage", await _tiles(8, 8, WHOLE, false), 2, 1.0)
+
+
+func test_its_first_chain_on_a_player_who_parries_every_blow() -> void:
+	await _game(Vector3(-11.0, 0, -22.5), 270.0)
+	var bot := ParryBot.new()
+	main.player.set_brain(bot)
+	for m in _pack():
+		(m.brain as EnemyBrain).engage_now()
+	var squad := main.stretch.encounters.squad(&"hands_pack")
+	var guard := 0
+	while guard < 900 and not squad.chain_running():
+		await frames(1)
+		guard += 1
+	assert_true(squad.chain_running(), "a chain began (%d frames)" % guard)
+	_save("pack_chain", await _tiles(12, 8, CLOSE, true), 4, 2.0)
+
+
+func test_the_falter_when_a_test_calls_slow() -> void:
+	await _game(Vector3(-11.0, 0, -22.5), 270.0)
+	main.player.set_brain(ParryBot.new())
+	for m in _pack():
+		(m.brain as EnemyBrain).engage_now()
+	await frames(150)
+	var squad := main.stretch.encounters.squad(&"hands_pack")
+	assert_true(squad.slow(), "the squad slows")
+	_save("pack_falter", await _tiles(12, 10, WIDE, false), 3, 1.5)
+
+
+func test_him_against_the_alleys_north_wall() -> void:
+	await _game(Vector3(-8.0, 0, -24.55), 270.0)
+	main.player.set_brain(ParryBot.new())
+	for m in _pack():
+		(m.brain as EnemyBrain).engage_now()
+	await frames(100)
+	_save("pack_wall", await _tiles(12, 10, WIDE, false), 3, 1.5)

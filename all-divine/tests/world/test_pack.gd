@@ -326,6 +326,7 @@ func test_the_gap_between_a_chains_attacks_doubles_after_the_ring() -> void:
 			total += g
 		var mean := float(total) / float(maxi(gaps.size(), 1))
 		var want := 120.0 if slowed else 60.0
+		print("PACK gaps %s: mean %.1f over %d gaps (%s)" % ["after the ring" if slowed else "before", mean, gaps.size(), gaps])
 		assert_true(gaps.size() >= 8, "enough chains were met (%d gaps)" % gaps.size())
 		assert_true(absf(mean - want) <= 12.0, "%s: the mean of the frames between successive attack starts of a chain is %.0f, within 12 of %.0f (%s)" % ["after the ring" if slowed else "before", mean, want, gaps])
 

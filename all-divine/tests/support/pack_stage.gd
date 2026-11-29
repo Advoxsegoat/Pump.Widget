@@ -40,19 +40,7 @@ static func yard(tc: TestCase, seed_number: int, player_brain: Brain, options :=
 		player.stats.max_hp = 100000.0
 		player.stats.hp = 100000.0
 	arena.clear_foes()
-	var members: Array[Actor] = []
-	for i in YARD_POSTS.size():
-		var foe := (load("res://actors/actor.tscn") as PackedScene).instantiate() as Actor
-		foe.name = "%s_%d" % [SQUAD, i]
-		foe.def = load(KNUCKLE_2) as ActorDef
-		foe.spawn_count = seed_number
-		var brain := EnemyBrain.new(load(brain_path) as BrainDef, hash("%s#%d" % [foe.name, seed_number]))
-		foe.set_brain(brain)
-		arena.add_child(foe)
-		var toward := Vector2(YARD_PLAYER.x - YARD_POSTS[i].x, YARD_PLAYER.z - YARD_POSTS[i].z)
-		foe.place(Transform3D(Basis(Vector3.UP, Locomotion.yaw_of(toward)), YARD_POSTS[i]))
-		brain.engage_now()
-		members.append(foe)
+	var members := pack_in(arena, seed_number, brain_path)
 	if options.get("calm", false):
 		await tc.frames(3)  # (engaging sets a foe's rest: the long one comes after)
 		for foe in members:
@@ -96,6 +84,25 @@ static func rack_walk(tc: TestCase, seed_number: int, player_brain: Brain, at: V
 	await tc.frames(2)
 	var host := run.encounters
 	return {region = region, player = player, run = run, host = host, members = host.foes(SQUAD), squad = host.squad(SQUAD)}
+
+
+## Three tier II Knuckles of `brain_path` (the pack's) in the yard `arena`, named and seeded as the stretch's are, at the yard's arc of posts
+## facing the yard's Spawn, engaged on whoever is there.
+static func pack_in(arena: Node, seed_number: int, brain_path := PACK_BRAIN) -> Array[Actor]:
+	var members: Array[Actor] = []
+	for i in YARD_POSTS.size():
+		var foe := (load("res://actors/actor.tscn") as PackedScene).instantiate() as Actor
+		foe.name = "%s_%d" % [SQUAD, i]
+		foe.def = load(KNUCKLE_2) as ActorDef
+		foe.spawn_count = seed_number
+		var brain := EnemyBrain.new(load(brain_path) as BrainDef, hash("%s#%d" % [foe.name, seed_number]))
+		foe.set_brain(brain)
+		arena.add_child(foe)
+		var toward := Vector2(YARD_PLAYER.x - YARD_POSTS[i].x, YARD_PLAYER.z - YARD_POSTS[i].z)
+		foe.place(Transform3D(Basis(Vector3.UP, Locomotion.yaw_of(toward)), YARD_POSTS[i]))
+		brain.engage_now()
+		members.append(foe)
+	return members
 
 
 ## Takes the world of `w` (from `rack_walk`) away, so that its Pack does not go on fighting in the next one.

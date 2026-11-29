@@ -105,3 +105,7 @@
 6    render/test_clearout_shot.gd   # measured in a render shard
 6    ui/test_controls_screen.gd   # measured in a render shard
 9    world/test_gates.gd   # 4.1 s headless here, times two
+80   world/test_pack.gd   # 40 s headless here, times two
+68   world/test_pack_feel.gd   # 34 s headless here, times two
+32   world/test_pack_parry.gd   # 16 s headless here, times two
+6    render/test_pack_strips.gd   # measured in a render shard (about 45 s: x1 weight guess)
