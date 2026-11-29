@@ -17,3 +17,7 @@ extends Resource
 
 ## Task 4: where foes stand (`EncounterHost` stands them in and out as the player comes and goes).
 @export var encounters: Array[EncounterDef] = []
+
+## Task 6: what lies in the world (items a press takes) and what stands in it (notices a press reads).
+@export var items: Array[ItemPlace] = []
+@export var notes: Array[NoteDef] = []

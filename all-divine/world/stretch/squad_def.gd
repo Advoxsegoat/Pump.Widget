@@ -20,3 +20,5 @@ extends Resource
 @export var ring_radius := 16.0
 ## The ids of the notes that point at the weakness.
 @export var hint_notes := PackedStringArray()
+## The Hud line shown when the first ring slows it (a placeholder: the owner writes the real one).
+@export var falter_line := "The Pack falters."

@@ -42,10 +42,15 @@ func can_act() -> bool:
 
 func _physics_process(_delta: float) -> void:
 	current = _nearest() if can_act() else null
-	if current != null and Inputs.pressed_this_frame().has(&"interact"):
+	var pressed := Inputs.pressed_this_frame()
+	if current != null and pressed.has(&"interact"):
 		var used := current
 		used.interact(player)
 		interacted.emit(used)
+	if pressed.has(&"item") and can_act():
+		var run := get_parent() as StretchRun
+		if run != null:
+			run.press_item()
 
 
 # The nearest interactable of this run in reach of the player whose prompt is not empty, or null. One the press does something for

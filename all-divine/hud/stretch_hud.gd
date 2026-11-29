@@ -19,6 +19,9 @@ func bind(parent_hud: Hud, stretch_run: StretchRun) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Hud.PICTURE
 	_petals_bound()
+	if run != null:
+		run.said.connect(line)
+		run.note_read.connect(show_note)
 
 
 ## The interactor's line, "" with nothing in reach.
@@ -39,6 +42,7 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	_draw_petals()
+	_draw_lines()
 	if not draws():
 		return
 	var alpha := hud.shown_alpha() * (BARRED_ALPHA if prompt_is_barred() else 1.0)
@@ -265,3 +269,156 @@ func _diamond(centre: Vector2i, r: int, color: Color, ink: Color) -> void:
 		for dy in range(-pass_radius, pass_radius + 1):
 			var half: int = pass_radius - absi(dy)
 			draw_rect(Rect2(centre.x - half, centre.y + dy, 2 * half + 1, 1), ink if pass_radius > r else color)
+
+
+# --- Task 6: the line and the note ---
+# A line above the prompt (an item's name, "The Pack falters.") for 120 play frames, and a note of up to three lines (a notice, an item's
+# words) kept until he is 3 m from where he read, 6 play seconds pass, or he reads again. Both are centred at the bottom of the picture, the
+# note above the line above the prompt's place, in the Hud's plain font with its ink outline; each steps up, as the petals' marker does, until
+# it is clear of every fighter's head and of what is already placed, and stays inside the picture. Nothing counts while the game is
+# paused: the frames are play frames.
+
+const LINE_FRAMES := 120
+const NOTE_FRAMES := 360
+const NOTE_LINES := 3
+const NOTE_AWAY := 3.0
+## The room round a line's text for its outline.
+const TEXT_PAD := 2.0
+## The lines of a note are this far apart (baseline to baseline) and a line stands this far above the prompt's place.
+const LINE_PITCH := Hud.HINT_FONT_SIZE + 3
+
+var _line := ""
+var _line_until := -1
+var _note := PackedStringArray()
+var _note_from := Vector3.ZERO
+var _note_until := -1
+
+
+## Says `text` above the prompt for 120 play frames.
+func line(text: String) -> void:
+	_line = text
+	_line_until = Game.play_frames + LINE_FRAMES
+
+
+## The line now, "" when there is none.
+func line_text() -> String:
+	return _line if Game.play_frames < _line_until else ""
+
+
+## Shows `lines` (the first three) from where he stands now, until he is 3 m from there, 6 play seconds pass, or a note is shown again.
+func show_note(lines: PackedStringArray) -> void:
+	_note = lines.slice(0, NOTE_LINES)
+	_note_from = run.player.global_position if run != null and is_instance_valid(run) and run.player != null else Vector3.ZERO
+	_note_until = Game.play_frames + NOTE_FRAMES
+
+
+## The note's lines now, empty when it is gone (read where he is: gone is gone).
+func note_lines() -> PackedStringArray:
+	if _note.is_empty():
+		return _note
+	var there := Vector2.ZERO
+	if run != null and is_instance_valid(run) and run.player != null:
+		there = Vector2(run.player.global_position.x - _note_from.x, run.player.global_position.z - _note_from.z)
+	if Game.play_frames >= _note_until or there.length() > NOTE_AWAY:
+		_note = PackedStringArray()
+	return _note
+
+
+## Where the prompt's text stands (empty with no prompt).
+func prompt_rect() -> Rect2:
+	var text := prompt_line()
+	if text.is_empty():
+		return Rect2()
+	return _text_rect(text, float(Hud.PICTURE.y) - float(LINE_ABOVE))
+
+
+## Where the line stands, stepped up clear of heads and of the prompt (empty with no line).
+func line_rect() -> Rect2:
+	var text := line_text()
+	if text.is_empty():
+		return Rect2()
+	return _placed(_text_rect(text, _line_baseline()), [prompt_rect()])
+
+
+## Where the note's block stands, stepped up clear of heads, the prompt and the line (empty with no note).
+func note_rect() -> Rect2:
+	var lines := note_lines()
+	if lines.is_empty():
+		return Rect2()
+	return _placed(_note_block(lines, _note_baseline(lines.size())), [prompt_rect(), line_rect()])
+
+
+func _line_baseline() -> float:
+	return float(Hud.PICTURE.y) - float(LINE_ABOVE) - float(LINE_PITCH)
+
+
+# The baseline of the first line of a note of `count` lines whose last line stands one pitch above where the line stands.
+func _note_baseline(count: int) -> float:
+	return _line_baseline() - float(LINE_PITCH) - float(count - 1) * float(LINE_PITCH)
+
+
+# A single line of text centred, its baseline at `baseline`, and room for its outline.
+func _text_rect(text: String, baseline: float) -> Rect2:
+	var font := ThemeDB.fallback_font
+	var size := Hud.HINT_FONT_SIZE
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var top := baseline - font.get_ascent(size)
+	return Rect2(roundf((Hud.PICTURE.x - width) / 2.0), top, width, font.get_ascent(size) + font.get_descent(size)).grow(TEXT_PAD)
+
+
+# The block of a note's lines, each centred: the rectangle that holds them all.
+func _note_block(lines: PackedStringArray, first_baseline: float) -> Rect2:
+	var block := Rect2()
+	for i in lines.size():
+		var one := _text_rect(lines[i], first_baseline + float(i * LINE_PITCH))
+		block = one if i == 0 else block.merge(one)
+	return block
+
+
+# `rect` stepped up by CLEAR_STEP until it is clear of every head and of `avoid` (the ones already placed), at most CLEAR_TRIES times, and
+# kept inside the picture.
+func _placed(rect: Rect2, avoid: Array[Rect2]) -> Rect2:
+	var heads := _heads()
+	var found := rect
+	for i in CLEAR_TRIES + 1:
+		var tried := Rect2(rect.position + Vector2(0.0, -float(CLEAR_STEP * i)), rect.size)
+		tried.position.y = maxf(tried.position.y, 0.0)
+		var clear := not _hits_a_head(tried, heads)
+		for other in avoid:
+			if other.has_area() and tried.intersects(other):
+				clear = false
+		if clear:
+			return tried
+		found = tried
+	return found
+
+
+func _draw_lines() -> void:
+	if hud == null or not is_instance_valid(hud) or hud.shown_alpha() <= 0.0:
+		return
+	var alpha := hud.shown_alpha()
+	var font := ThemeDB.fallback_font
+	var size := Hud.HINT_FONT_SIZE
+	var ink := Hud.INK
+	ink.a *= alpha
+	var white := Hud.WHITE
+	white.a *= alpha
+	var gold := Hud.GOLD
+	gold.a *= alpha
+	var said := line_text()
+	if not said.is_empty():
+		var box := line_rect()
+		_centred(font, said, box.position.y + TEXT_PAD + font.get_ascent(size), size, ink, gold)
+	var lines := note_lines()
+	if not lines.is_empty():
+		var block := note_rect()
+		var first := block.position.y + TEXT_PAD + font.get_ascent(size)
+		for i in lines.size():
+			_centred(font, lines[i], first + float(i * LINE_PITCH), size, ink, white)
+
+
+func _centred(font: Font, text: String, baseline: float, size: int, ink: Color, color: Color) -> void:
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var at := Vector2(roundf((Hud.PICTURE.x - width) / 2.0), baseline)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 3, ink)
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)

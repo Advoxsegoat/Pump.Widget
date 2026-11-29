@@ -35,6 +35,18 @@ var bars := {}
 var fallen: Array[StringName] = []
 
 
+## Whether he carries at least one of `id`.
+func has_item(id: StringName) -> bool:
+	return int(items.get(id, 0)) > 0
+
+
+## Puts `count` of `id` in what he carries (nothing for a nameless thing or a count of nothing or less).
+func add_item(id: StringName, count := 1) -> void:
+	if String(id) == "" or count <= 0:
+		return
+	items[id] = int(items.get(id, 0)) + count
+
+
 ## A game that has not been played.
 static func new_game() -> SaveData:
 	return SaveData.new()

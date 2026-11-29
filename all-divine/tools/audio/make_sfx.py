@@ -487,6 +487,16 @@ def petal_wilt(rng):
     return fade_out(mix([(layer(first, 0.9), 0.0), (layer(second, 1.0), 0.16)], n), 0.04)
 
 
+def rose_bell(rng):
+    """The Rose Bell rung (Task 6): a small clear bell, a strike of three inharmonic partials over a long soft tail, and a breath of
+    noise where it is struck. 1.2 s; heard once for each ring of the item, never a sting."""
+    n = samples_in(1.2)
+    bell = partials(n, 1568.0, [1.0, 2.76, 5.4], [1.0, 0.42, 0.16], [0.42, 0.2, 0.07])
+    low = partials(n, 784.0, [1.0], [0.5], [0.55])
+    tick = times(lowpass(noise(rng, n), 3000.0), decay(n, 0.006, 0.001))
+    return fade_out(mix([(layer(bell, 1.0), 0.0), (layer(low, 0.5), 0.0), (layer(tick, 0.12), 0.0)], n), 0.06)
+
+
 #: name -> (recipe taking the sound's random.Random, peak in dBFS). The names are the files, and the cues in
 #: data/sounds/ group them (impact_palm is impact_palm_1..3). The order is the order they are made in.
 SOUNDS = {
@@ -519,6 +529,7 @@ SOUNDS = {
     "gate_unlatch": (gate_unlatch, -14.0),
     "petal_gain": (petal_gain, -14.0),
     "petal_wilt": (petal_wilt, -14.0),
+    "rose_bell": (rose_bell, -12.0),
 }
 
 
