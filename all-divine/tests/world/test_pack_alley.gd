@@ -87,6 +87,8 @@ class Watch:
 	var arrived_at := {}
 	var swaps := 0
 	var _order := []
+	var stand_wall := INF  # nearest a member's centre came to a wall (the alley's z -25 and -20) while it stood at its spot
+	var stand_range_off := 0.0  # the most a member that stood at its spot was off the ring's range from him (metres)
 	var min_wall := INF  # nearest any member's centre came to a wall (alley, z -25 or -20), while it was not in a reaction
 	var first_arrival := -1
 	var _quiet_until := {}  # name -> the frame from which it is going to a spot again (150 after an attack, a plan or a reaction: it walks back from its blow)
@@ -176,6 +178,9 @@ class Watch:
 				if d < nearest:
 					nearest = d
 					nearest_name = String(m.name)
+			if standing(m) and not in_reaction and not m.runner.busy() and brain.pushed.length() < 0.1:
+				stand_wall = minf(stand_wall, minf(absf(now.z + 25.0), absf(now.z + 20.0)))
+				stand_range_off = maxf(stand_range_off, absf(flat(now, player.global_position).length() - RING))
 			if standing(m) and not arrived_at.has(m.name):
 				arrived_at[m.name] = frame
 			if going:
@@ -271,10 +276,12 @@ static func _min_gap(list: Array[float]) -> float:
 	return least
 
 
-func _general(label: String, watch: Watch, both_ways_open := true) -> void:
-	_lines.append("%s: longest press %d frames, nearest approach of a member that is not attacking %.2f m (%s), spot changes at most %d, worst slide %.2f m/s, worst turn %.1f (%.1f in an attack), turned back at most %d, followed %d frames" % [label, watch.most_press(), watch.nearest, watch.nearest_name, watch.most_changes(), watch.slide, watch.turn, watch.attack_turn, watch.most_back(), watch.follow_frames])
+func _general(label: String, watch: Watch, both_ways_open := true, alley := true, wall_room := 0.7) -> void:
+	_lines.append("%s: longest press %d frames, nearest approach of a member that is not attacking %.2f m (%s), spot changes at most %d, worst slide %.2f m/s, worst turn %.1f (%.1f in an attack), turned back at most %d, followed %d frames, a member at rest stood %.2f m from the alley's edge at nearest and %.2f m off the ring's range at most" % [label, watch.most_press(), watch.nearest, watch.nearest_name, watch.most_changes(), watch.slide, watch.turn, watch.attack_turn, watch.most_back(), watch.follow_frames, watch.stand_wall, watch.stand_range_off])
 	assert_true(watch.nearest >= NEAREST, "%s: never nearer to him than %.1f m while going to a spot (%.2f, %s)" % [label, NEAREST, watch.nearest, watch.nearest_name])
 	assert_true(watch.most_press() <= MOST_PRESS, "%s: no member presses a wall or a prop more than %d frames (%d)" % [label, MOST_PRESS, watch.most_press()])
+	assert_true(not alley or watch.stand_wall >= wall_room, "%s: a member that stands at its spot has room from the wall (%.2f m from the alley's edge)" % [label, watch.stand_wall])
+	assert_true(watch.stand_range_off <= 0.5, "%s: and stands at the ring's range from him, not nearer (off by %.2f m)" % [label, watch.stand_range_off])
 	assert_true(watch.slide <= 0.5, "%s: no frame has a body moving faster than 0.5 m/s in a standing clip (%.2f)" % [label, watch.slide])
 	assert_true(watch.turn <= 6.5, "%s: no turn faster than the body's rate (%.1f degrees a frame)" % [label, watch.turn])
 	assert_true(watch.attack_turn <= 9.5, "%s: or in an attack (%.1f)" % [label, watch.attack_turn])
@@ -296,6 +303,7 @@ func _surround(label: String, at: Vector3, seeds: Array[int]) -> void:
 		assert_eq(spots.size(), 3, "%s seed %d: each member has a spot" % [label, s])
 		assert_true(all_stand, "%s seed %d: within 300 frames every member stands at its spot" % [label, s])
 		assert_true(spots.size() == 3 and _min_gap(spots) >= 100.0, "%s seed %d: the three spots are as in the open: no two nearer than 100 degrees (%.0f; %s)" % [label, s, _min_gap(spots) if spots.size() == 3 else -1.0, spots])
+		assert_true(watch.stand_range_off <= 0.5, "%s seed %d: they stand at the ring's range from him (off by %.2f m)" % [label, s, watch.stand_range_off])
 		assert_true(bearings.size() == 3 and _min_gap(bearings) >= 90.0, "%s seed %d: and so are the bodies, within the 0.8 m a body may stand off its spot, no two nearer than 90 degrees (%s)" % [label, s, bearings])
 		await PackStage.free_walk(self, run.w)
 
@@ -369,7 +377,8 @@ func _wall(label: String, at: Vector3, north: bool) -> void:
 	for s in [1, 2]:
 		var run: Dictionary = await _stage(s, at, 270.0)
 		var watch: Watch = run.watch
-		await _play(run, 400)
+		await _play(run, 700)
+		_general("%s seed %d" % [label, s], watch, false, true, 0.5)  # (he stands 0.6 m from a wall: so does the spot beside him)
 		var spots := watch.together_spots
 		var east := 0
 		var west := 0
@@ -411,7 +420,7 @@ func _end(label: String, at: Vector3, facing: float) -> void:
 		var bearings := watch.bearings()
 		_lines.append("%s seed %d: bearings of the three at the end %s, spots %s, longest press %d" % [label, s, bearings, watch.spot_bearings(), watch.most_press()])
 		print("PACK ", _lines[_lines.size() - 1])
-		_general("%s seed %d" % [label, s], watch, false)
+		_general("%s seed %d" % [label, s], watch, false, false)
 		for m in watch.members:
 			assert_true(Vector2(m.global_position.x - at.x, m.global_position.z - at.z).length() < 3.5, "%s seed %d: %s came at him" % [label, s, m.name])
 		await PackStage.free_walk(self, run.w)

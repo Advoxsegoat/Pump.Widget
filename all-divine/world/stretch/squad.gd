@@ -381,6 +381,7 @@ func _spot(member: Actor, ideal: float, cells: PackedByteArray, taken: Array[flo
 			continue
 		probes += 1
 		if brain.slot_stands(angle, GIVE_ROOM):
+			_way[id] = _route(here, _cell_of(angle), 0)[0]
 			return angle
 		if probes >= 6:
 			break
