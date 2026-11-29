@@ -227,6 +227,7 @@ var _homing := false  # walking home, ignoring the target
 var _homing_for := 0.0  # seconds it has walked home
 const HOME_GO_WITHIN := 40.0  # degrees off the way home within which the walk home is at full push
 const HOME_GO_NONE := 100.0  # and from which there is none (it turns on the spot)
+var _pivoting := false  # a foe with a post has just engaged and has not yet turned to face its target (see think)
 var _turning_home := 0.0  # seconds left that it faces home_facing
 var _alarm := false  # woken or alarmed: it engages on its next think, if it has a target
 
@@ -238,6 +239,8 @@ func _init(brain_def: BrainDef, seed_value: int) -> void:
 
 func think(actor: Actor, delta: float) -> Intent:
 	var intent := _think(actor, delta)
+	if _pivoting:
+		_turn_before_running(actor, intent)
 	if _come_round:
 		_hold_lit(actor, intent)
 	if _turning_home > 0.0:
@@ -399,6 +402,8 @@ func _perceive(actor: Actor, delta: float, intent: Intent) -> void:
 func _engage(_actor: Actor) -> void:
 	var was := mode
 	mode = Mode.ENGAGED
+	if home != null and (was == Mode.IDLE or was == Mode.NOTICING):
+		_pivoting = true
 	_rest = def.attack_rest * rng.randf_range(0.25, 0.75)
 	_reset_spacing()
 	if was != Mode.RETREATING:
@@ -1527,6 +1532,20 @@ func _walk_home(actor: Actor, intent: Intent, delta: float) -> void:
 	var go := clampf(inverse_lerp(HOME_GO_NONE, HOME_GO_WITHIN, off), 0.0, 1.0)
 	intent.face_target = actor.global_position + Vector3(to.x, 0.0, to.y)
 	intent.move = to / distance * (JOG_PUSH if distance > WALK_WITHIN + HOME_ARRIVED else WALK_PUSH) * go
+
+
+# A foe with a post that has just engaged turns, then runs: from the engage until the first frame its body faces within HOME_GO_WITHIN of its
+# target, its push is scaled by how far it faces him, as _walk_home does (none from HOME_GO_NONE, full within HOME_GO_WITHIN). After that
+# first frame nothing is changed (a foe he rolls behind in mid-fight behaves as before). A foe with no post never pivots.
+func _turn_before_running(actor: Actor, intent: Intent) -> void:
+	if target == null or mode == Mode.IDLE or asleep:
+		_pivoting = false
+		return
+	var off := _off_facing(actor, _flat(actor, target.global_position))
+	if off <= HOME_GO_WITHIN:
+		_pivoting = false
+		return
+	intent.move *= clampf(inverse_lerp(HOME_GO_NONE, HOME_GO_WITHIN, off), 0.0, 1.0)
 
 
 # Turns it to its post's facing (the body turns at its own rate: this only says which way).

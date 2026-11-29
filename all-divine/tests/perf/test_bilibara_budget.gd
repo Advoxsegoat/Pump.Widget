@@ -41,13 +41,14 @@ func after_each() -> void:
 	Game.reset()
 
 
-func _stretch() -> Main:
+func _stretch(empty := true) -> Main:
 	_meter = FrameMeter.new()  # one for each play: the test object is the same for both
 	Game.reset()
 	_main = track((load(MAIN) as PackedScene).instantiate()) as Main
 	await frames(5)
 	_main.enter_stretch()
-	StretchQuiet.empty(_main)  # the budget is of the place and of the fight this file sets: the encounters' own foes are a cost of their own (they would fight him on the walk)
+	if empty:
+		StretchQuiet.empty(_main)  # the budget is of the place and of the fight this file sets: the encounters' own foes are a cost of their own (they would fight him on the walk)
 	await frames(2)
 	# The budget is the physics step's: a rendered run (the render shards) draws no frames while it is timed, as a headless run does not, so
 	# that the step is what is held and the run is not a minute of software drawing.
@@ -124,3 +125,60 @@ func test_three_knuckles_in_the_yard_take_the_step_no_more_than_the_combat_budge
 	assert_true(held["mean"] <= mean_budget, "three Knuckles: a physics step takes %.3f ms in the quietest stretch (%s, budget %.1f ms); %s" % [held["mean"], held["basis"], mean_budget, _meter.both()])
 	assert_true(held["p99"] <= FIGHT_P99_MS, "three Knuckles: the 99th percentile of a physics step is %.3f ms (%s, budget %.1f ms); %s" % [held["p99"], held["basis"], FIGHT_P99_MS, _meter.both()])
 	assert_true(held["max"] <= FIGHT_LONGEST_MS, "three Knuckles: the longest physics step takes %.3f ms (%s, budget %.1f ms): a hitch a player feels; %s" % [held["max"], held["basis"], FIGHT_LONGEST_MS, _meter.both()])
+
+
+# The walk of the first test with every encounter live: the foes stand in as he nears, wake, and come at him, and he does not fight back. He is kept
+# alive by his own hit points set to 1e9 on the test's side (as the fight's are); nothing else is changed. Held to the fight's bounds, since foes
+# are in play. If the foes block the route, the 2400 frames from the same start are what is measured and the test says where he got to.
+func test_the_walk_across_the_stretch_with_the_towns_foes_live_takes_the_fights_step() -> void:
+	var main := await _stretch(false)
+	main.player.stats.max_hp = 1.0e9
+	main.player.stats.hp = 1.0e9
+	var waypoints: Array[Vector3] = []
+	for marker_name in WALK:
+		waypoints.append(_marker(marker_name))
+	main.player.place(Transform3D(Basis(), waypoints[0]))
+	var brain := RouteBrain.new(waypoints.slice(1))
+	main.player.set_brain(brain)
+	await frames(2)
+	_meter.attach(get_tree())
+	var taken := 0
+	var standing: Array[int] = []  # how many foes stand after each step, and how many of them are not idle
+	var fighting: Array[int] = []
+	var seen_foes := {}
+	while not brain.done and taken < MOST_WALK_FRAMES:
+		await frames(1)
+		taken += 1
+		var foes := main.stretch.encounters.all_foes()
+		standing.append(foes.size())
+		var busy := 0
+		for foe in foes:
+			seen_foes[foe.get_instance_id()] = true
+			if (foe.brain as EnemyBrain).mode != EnemyBrain.Mode.IDLE:
+				busy += 1
+		fighting.append(busy)
+	await get_tree().process_frame
+	_meter.detach()
+	var held := _meter.held()
+	_report("the walk with the foes live", held)
+	var steps := _meter.steps()
+	var order: Array[int] = []
+	for i in steps.size():
+		order.append(i)
+	order.sort_custom(func(a: int, b: int) -> bool: return steps[a] > steps[b])
+	var offset := steps.size() - standing.size()  # the steps before the first counted frame
+	var slow := []
+	for i in mini(5, order.size()):
+		var at := order[i] - offset
+		if at >= 1 and at < standing.size():
+			slow.append("%.2f ms (frame %d: foes %d->%d, not idle %d, streaming tick %s)" % [steps[order[i]] / 1000.0, at, standing[at - 1], standing[at], fighting[at], str(at % 15 == 0)])
+		else:
+			slow.append("%.2f ms (step %d, before the walk's first frame)" % [steps[order[i]] / 1000.0, order[i]])
+	print("PERF live walk: %s; got to waypoint %d of %d in %d frames (done %s); %d different foes stood; at most %d not idle; slowest: %s" % [
+			_meter.both(), brain.index, waypoints.size() - 1, taken, str(brain.done), seen_foes.size(), fighting.max() if not fighting.is_empty() else 0, "; ".join(slow)])
+	assert_true(brain.done or taken >= MOST_WALK_FRAMES, "he walked the route or the frames ran out")
+	assert_true(held["count"] >= 600, "timed %d physics steps, 600 at least" % held["count"])
+	assert_true(seen_foes.size() > 0, "the town's foes stood in on the walk")
+	assert_true(held["mean"] <= FIGHT_MEAN_MS, "the live walk: a physics step takes %.3f ms in the quietest stretch (%s, budget %.1f ms); %s" % [held["mean"], held["basis"], FIGHT_MEAN_MS, _meter.both()])
+	assert_true(held["p99"] <= FIGHT_P99_MS, "the live walk: the 99th percentile of a physics step is %.3f ms (%s, budget %.1f ms); %s" % [held["p99"], held["basis"], FIGHT_P99_MS, _meter.both()])
+	assert_true(held["max"] <= FIGHT_LONGEST_MS, "the live walk: the longest physics step takes %.3f ms (%s, budget %.1f ms); %s" % [held["max"], held["basis"], FIGHT_LONGEST_MS, _meter.both()])

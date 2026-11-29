@@ -26,9 +26,12 @@ const WALKS := [
 class Walker extends Brain:
 	var points: Array[Vector3] = []
 	var at := 0
+	var sprint := false  # holds the sprint (a foe hears one that sprints, from whichever side)
 
 	func think(actor: Actor, _delta: float) -> Intent:
 		var intent := Intent.new()
+		if sprint:
+			intent.held = [Actor.SPRINT_ACTION]
 		while at < points.size():
 			var flat := Vector2(points[at].x - actor.global_position.x, points[at].z - actor.global_position.z)
 			if flat.length() < 0.9:
@@ -319,3 +322,76 @@ func test_a_foe_that_goes_home_walks_and_turns_to_his_post_over_a_few_frames() -
 	var last: Array = seen.yaws
 	var tail: Array = last.slice(last.size() - 60)
 	assert_true(_turn(tail[0], want) > 5.0 or _turn(tail[0], tail.back()) < 1.0, "the turn is not all on one frame")
+
+
+# --- a foe that has just engaged turns before it runs ---
+
+# The most speed (m/s) a foe that has just engaged may have against its facing, and the frames it may take to be within a few degrees.
+const MOST_AGAINST := 0.2
+
+
+# Plays a foe from the frame it engages to its first contact (within 2.2 m of the player, flat), and gives the numbers:
+# {frames to contact, worst speed against its facing (m/s), worst turn per frame (degrees), worst step (m), facing off the player at the engage (degrees), ended}.
+func _engage_run(main: Main, foe: Actor, brain: EnemyBrain, limit: int) -> Dictionary:
+	var engaged := [false]
+	brain.engaged.connect(func() -> void: engaged[0] = true)
+	var seen := {frames = 0, against = 0.0, turn = 0.0, step = 0.0, off = 0.0, ended = false}
+	var previous := _sample(foe)
+	var started := false
+	for f in limit:
+		await frames(1)
+		var now := _sample(foe)
+		if engaged[0] and not started:
+			started = true
+			var to := main.player.global_position - foe.global_position
+			seen.off = _turn(now.yaw, rad_to_deg(atan2(to.x, to.z)))
+		if started:
+			var m := _motion(previous, now)
+			seen.frames += 1
+			seen.against = maxf(seen.against, -m.forward)
+			seen.turn = maxf(seen.turn, m.dyaw)
+			seen.step = maxf(seen.step, m.jump)
+			var flat := main.player.global_position - foe.global_position
+			if Vector2(flat.x, flat.z).length() <= 2.2:
+				seen.ended = true
+				break
+		previous = now
+	return seen
+
+
+func _assert_turns_then_runs(seen: Dictionary, what: String) -> void:
+	assert_true(seen.ended, "%s: he reached the player" % what)
+	assert_true(seen.against <= MOST_AGAINST, "%s: at most %.1f m/s against his facing from the engage to the contact (%.2f)" % [what, MOST_AGAINST, seen.against])
+	assert_true(seen.turn <= MOST_TURN, "%s: he turns at most %.1f degrees a frame, no snap (%.1f)" % [what, MOST_TURN, seen.turn])
+	assert_true(seen.step <= MOST_STEP, "%s: no step over %.2f m in a frame (%.3f)" % [what, MOST_STEP, seen.step])
+
+
+func test_a_woken_sleeper_turns_before_it_runs() -> void:
+	var main: Main = await _game(&"lane_north", Vector3(27.5, 0, -66))
+	await frames(20)
+	var foe := main.stretch.encounters.foes(&"lane_north")[0]
+	var brain := foe.brain as EnemyBrain
+	var walker := Walker.new()
+	var points: Array[Vector3] = [Vector3(27.5, 0, -52)]
+	walker.points = points
+	main.player.set_brain(walker)
+	var seen: Dictionary = await _engage_run(main, foe, brain, 900)
+	print("FEEL engage (sleeper): %d frames to contact, worst against %.2f m/s, worst turn %.1f deg/frame, worst step %.3f m, back to the player by %.0f deg" % [seen.frames, seen.against, seen.turn, seen.step, seen.off])
+	_assert_turns_then_runs(seen, "the woken sleeper")
+	assert_true(seen.off > 100.0, "he had his back to the player when he woke (%.0f degrees off)" % seen.off)
+
+
+func test_a_foe_at_its_post_approached_from_behind_turns_before_it_runs() -> void:
+	# The street pair's posts face west (270 degrees); the player comes from the east, behind them.
+	var main: Main = await _game(&"street_pair", Vector3(8, 0, -1.5))
+	await frames(20)
+	var foe := main.stretch.encounters.foes(&"street_pair")[0]
+	var brain := foe.brain as EnemyBrain
+	var walker := Walker.new()
+	walker.sprint = true  # from behind he does not see the player, he hears one who sprints within 6 m
+	var points: Array[Vector3] = [Vector3(-9.5, 0, -1.5), Vector3(-9.5, 0, -9)]
+	walker.points = points
+	main.player.set_brain(walker)
+	var seen: Dictionary = await _engage_run(main, foe, brain, 900)
+	print("FEEL engage (awake at its post): %d frames to contact, worst against %.2f m/s, worst turn %.1f deg/frame, worst step %.3f m, back to the player by %.0f deg" % [seen.frames, seen.against, seen.turn, seen.step, seen.off])
+	_assert_turns_then_runs(seen, "the foe at its post")
