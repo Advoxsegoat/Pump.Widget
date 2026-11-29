@@ -56,7 +56,7 @@ static func yard(tc: TestCase, seed_number: int, player_brain: Brain, options :=
 
 ## The Rack Walk of the real stretch with the Pack standing in from its encounter (the only one that stands: the others are left out of a
 ## copy of the def), Abarax driven by `player_brain` at `at` facing `facing_deg` (a tough one unless `options.tough` is false), a started
-## run over `options.data` or a new game, writing to `options.store` (none: it writes nothing; with `options.ordinary` the three are ordinary Knuckles with no squad, `squad` null): {region, player, run, host, members, squad}. The Pack is at its posts, asleep to him
+## run over `options.data` or a new game, writing to `options.store` (none: it writes nothing; with `options.ordinary` the three are ordinary Knuckles with no squad, `squad` null; with `options.no_squad` they have the Pack's brain and no squad): {region, player, run, host, members, squad}. The Pack is at its posts, asleep to him
 ## until it sees or hears him.
 static func rack_walk(tc: TestCase, seed_number: int, player_brain: Brain, at: Vector3, facing_deg := 90.0, options := {}) -> Dictionary:
 	Game.reset()
@@ -78,6 +78,9 @@ static func rack_walk(tc: TestCase, seed_number: int, player_brain: Brain, at: V
 		if enc.id == SQUAD:
 			if options.get("ordinary", false):
 				enc = _ordinary(enc)
+			elif options.get("no_squad", false):
+				enc = enc.duplicate() as EncounterDef  # (the Pack's own brain, no squad over it: what the squad adds is the difference)
+				enc.squad = null
 			pack.append(enc)
 	stretch.encounters = pack
 	var data: SaveData = options.get("data", SaveData.new_game())

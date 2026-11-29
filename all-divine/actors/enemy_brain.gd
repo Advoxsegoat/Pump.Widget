@@ -368,6 +368,12 @@ func on_menu(option: AttackOption, distance: float) -> bool:
 	return option.min_range - distance <= option.back_up_margin
 
 
+## Whether it has found no way to its target (a shut gate, a closed room) and waits at the nearest place it can reach, facing him (see
+## `_wait_round`): a squad leaves such a member out of its formation and its chain: it is not sent to a place or to a blow.
+func waits_without_way() -> bool:
+	return _no_way
+
+
 ## The attack it has chosen and is closing in to throw or throwing, or null.
 func plan() -> AttackOption:
 	return _plan

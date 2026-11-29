@@ -21,6 +21,10 @@ const WEST_END := Vector3(-33.6, 0, -22.5)
 const NEAREST := 1.2
 const MOST_PRESS := 15
 const MOST_SPOT_CHANGES := 2
+## A member that has stood this many frames at its spot is within BACK_ON_THE_RING metres of the ring's range (the Pack's brain data's
+## `preferred_range`): a member does not stay in at the nearer range it went round him at.
+const STOOD_FOR := 60
+const BACK_ON_THE_RING := 0.15
 ## What the first run recorded: the hash of the 900 frames of a fight on the Rack Walk at `pass_range` 0, seeds 1 and 2, before this round.
 const OFF_HASH_1 := 176930026
 const OFF_HASH_2 := 1865383064
@@ -89,6 +93,9 @@ class Watch:
 	var _order := []
 	var stand_wall := INF  # nearest a member's centre came to a wall (the alley's z -25 and -20) while it stood at its spot
 	var stand_range_off := 0.0  # the most a member that stood at its spot was off the ring's range from him (metres)
+	var stood_run := {}  # name -> how many frames in a row it has stood at its spot, at rest
+	var stood_off := 0.0  # the most a member that has stood STOOD_FOR frames at its spot was off the ring's range (read from the data) from him (metres)
+	var ring := (load(PackStage.PACK_BRAIN) as BrainDef).preferred_range
 	var min_wall := INF  # nearest any member's centre came to a wall (alley, z -25 or -20), while it was not in a reaction
 	var first_arrival := -1
 	var _quiet_until := {}  # name -> the frame from which it is going to a spot again (150 after an attack, a plan or a reaction: it walks back from its blow)
@@ -109,6 +116,7 @@ class Watch:
 			press[m.name] = 0
 			longest[m.name] = 0
 			spot_changes[m.name] = 0
+			stood_run[m.name] = 0
 			spot_last[m.name] = NAN
 			back[m.name] = 0
 			_bearing[m.name] = NAN
@@ -181,6 +189,11 @@ class Watch:
 			if standing(m) and not in_reaction and not m.runner.busy() and brain.pushed.length() < 0.1:
 				stand_wall = minf(stand_wall, minf(absf(now.z + 25.0), absf(now.z + 20.0)))
 				stand_range_off = maxf(stand_range_off, absf(flat(now, player.global_position).length() - RING))
+				stood_run[m.name] += 1
+				if stood_run[m.name] >= STOOD_FOR:
+					stood_off = maxf(stood_off, absf(flat(now, player.global_position).length() - ring))
+			else:
+				stood_run[m.name] = 0
 			if standing(m) and not arrived_at.has(m.name):
 				arrived_at[m.name] = frame
 			if going:
@@ -277,11 +290,12 @@ static func _min_gap(list: Array[float]) -> float:
 
 
 func _general(label: String, watch: Watch, both_ways_open := true, alley := true, wall_room := 0.7) -> void:
-	_lines.append("%s: longest press %d frames, nearest approach of a member that is not attacking %.2f m (%s), spot changes at most %d, worst slide %.2f m/s, worst turn %.1f (%.1f in an attack), turned back at most %d, followed %d frames, a member at rest stood %.2f m from the alley's edge at nearest and %.2f m off the ring's range at most" % [label, watch.most_press(), watch.nearest, watch.nearest_name, watch.most_changes(), watch.slide, watch.turn, watch.attack_turn, watch.most_back(), watch.follow_frames, watch.stand_wall, watch.stand_range_off])
+	_lines.append("%s: longest press %d frames, nearest approach of a member that is not attacking %.2f m (%s), spot changes at most %d, worst slide %.2f m/s, worst turn %.1f (%.1f in an attack), turned back at most %d, followed %d frames, a member at rest stood %.2f m from the alley's edge at nearest and %.2f m off the ring's range at most (%.2f m once it had stood %d frames)" % [label, watch.most_press(), watch.nearest, watch.nearest_name, watch.most_changes(), watch.slide, watch.turn, watch.attack_turn, watch.most_back(), watch.follow_frames, watch.stand_wall, watch.stand_range_off, watch.stood_off, STOOD_FOR])
 	assert_true(watch.nearest >= NEAREST, "%s: never nearer to him than %.1f m while going to a spot (%.2f, %s)" % [label, NEAREST, watch.nearest, watch.nearest_name])
 	assert_true(watch.most_press() <= MOST_PRESS, "%s: no member presses a wall or a prop more than %d frames (%d)" % [label, MOST_PRESS, watch.most_press()])
 	assert_true(not alley or watch.stand_wall >= wall_room, "%s: a member that stands at its spot has room from the wall (%.2f m from the alley's edge)" % [label, watch.stand_wall])
 	assert_true(watch.stand_range_off <= 0.5, "%s: and stands at the ring's range from him, not nearer (off by %.2f m)" % [label, watch.stand_range_off])
+	assert_true(watch.stood_off <= BACK_ON_THE_RING, "%s: a member that has stood %d frames at its spot is within %.2f m of the ring's range (%.2f m off)" % [label, STOOD_FOR, BACK_ON_THE_RING, watch.stood_off])
 	assert_true(watch.slide <= 0.5, "%s: no frame has a body moving faster than 0.5 m/s in a standing clip (%.2f)" % [label, watch.slide])
 	assert_true(watch.turn <= 6.5, "%s: no turn faster than the body's rate (%.1f degrees a frame)" % [label, watch.turn])
 	assert_true(watch.attack_turn <= 9.5, "%s: or in an attack (%.1f)" % [label, watch.attack_turn])

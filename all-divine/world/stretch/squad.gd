@@ -3,7 +3,8 @@ extends Node
 ## A gank squad at work (F3 systems Task 6): the members of one encounter that has a `SquadDef`, made by `EncounterHost` when the
 ## encounter's last foe is made and freed with the encounter. It does three things, and nothing else about the foes changes.
 ##
-##  - Slots. While any member fights, those that fight stand round the target at `preferred_range`, a ring of `flank_spread_deg`: the
+##  - Slots. While any member fights (engaged, or in an attack; not one whose brain finds no way to him, behind a shut gate: that one waits as
+##    an ordinary foe does, in the row, and is in no formation and no chain), those that fight stand round the target at `preferred_range`, a ring of `flank_spread_deg`: the
 ##    slot angles are fixed when the formation forms (and again when the set that fights changes: a member dies, falters or comes
 ##    back): the base line is the way from the target to the members' centre, the members take the slots in the order they already stand
 ##    round him (by angle from the base line, ties by name), so that no two cross to reach them. A slot is a world angle, so it goes with
@@ -195,7 +196,8 @@ func _physics_process(_delta: float) -> void:
 	_fighters.clear()
 	for member in alive:
 		var brain := member.brain as EnemyBrain
-		if brain != null and (brain.mode == EnemyBrain.Mode.ENGAGED or brain.mode == EnemyBrain.Mode.ATTACKING) and not brain.asleep:
+		if brain != null and (brain.mode == EnemyBrain.Mode.ENGAGED or brain.mode == EnemyBrain.Mode.ATTACKING) and not brain.asleep \
+				and not brain.waits_without_way():  # (one that finds no way to him waits as an ordinary foe does, in the row)
 			_fighters.append(member)
 		else:
 			_release(member)
@@ -667,6 +669,8 @@ func _on_chosen(member: Actor) -> void:
 		return
 	if _fighters.size() < 2 or not _fighters.has(member) or _target == null:
 		return
+	if def.pass_range > 0.0 and is_nan(_given.get(member.get_instance_id(), NAN)):
+		return  # (the alley round: a chain begins from the ring: a member that holds no place, as one behind a gate that cannot find its way, does not start one)
 	_begin_chain(member)
 
 
