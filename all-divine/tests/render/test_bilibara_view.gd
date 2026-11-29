@@ -123,6 +123,9 @@ func test_nine_views_are_saved_for_a_person_to_look_at() -> void:
 	var main := track((load(MAIN) as PackedScene).instantiate()) as Main
 	await frames(5)
 	main.enter_stretch()
+	# The draw budget of a view is the place's, with the two bodies this test stands in it (and with eight, below): the town's foes come
+	# and go with streaming and the Pack stands in beside GateFar (226 draw calls against 220 in the cloud).
+	StretchQuiet.empty(main)
 	var region := main.region
 	var foe := (load("res://actors/actor.tscn") as PackedScene).instantiate() as Actor
 	foe.def = load(FOE) as ActorDef

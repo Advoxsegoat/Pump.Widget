@@ -14,7 +14,7 @@ const MOST_STANDING_SPEED := 0.5
 const MOST_TURN := 6.5
 ## The same in an attack, where the aim turns the body at 540 degrees a second.
 const MOST_ATTACK_TURN := 9.5
-const OUT := "res://out/pack_feel.txt"
+const OUT := "out/pack_feel.txt"  # under the project folder; not a res:// literal: a fresh checkout has no such file
 ## Where he stands in the alley (the Rack Walk is x -35..25, z -25..-20) for the four wall tests.
 const MIDDLE := Vector3(-5.0, 0, -22.5)
 const NORTH_WALL := Vector3(-8.0, 0, -24.55)
@@ -30,7 +30,7 @@ func after_each() -> void:
 
 
 func _write() -> void:
-	var file := FileAccess.open(ProjectSettings.globalize_path(OUT), FileAccess.WRITE)
+	var file := FileAccess.open(ProjectSettings.globalize_path("res://").path_join(OUT), FileAccess.WRITE)
 	if file != null:
 		file.store_string("\n".join(_lines) + "\n")
 		file.close()

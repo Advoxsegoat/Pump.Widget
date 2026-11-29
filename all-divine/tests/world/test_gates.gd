@@ -60,9 +60,12 @@ func _bare() -> Dictionary:
 # The real town's def, or, `with_toll`, a copy of it with the toll board added to its gates (the town does not place it yet).
 func _def(with_toll := false) -> StretchDef:
 	var def := Registry.fetch(&"stretch", &"bilibara") as StretchDef
-	if not with_toll:
-		return def
+	# These are the gates' tests: the town's foes are not in them. (A foe of the lane's south post came at the bodies shoved up the lane
+	# and stood in the middle one's way: z -8.37 here, -7.53 in the cloud, against the -8.0 the test holds.)
 	var copy := def.duplicate() as StretchDef
+	copy.encounters = [] as Array[EncounterDef]
+	if not with_toll:
+		return copy
 	var gates: Array[GateDef] = def.gates.duplicate()
 	gates.append(_gate(&"gate_toll"))
 	copy.gates = gates

@@ -10,7 +10,7 @@ const SEEDS: Array[int] = [1, 2, 3, 4, 5]
 const AT_LEAST := 3
 ## A fight is over when the three have each thrown an attack and none is throwing one, or after this many frames.
 const LIMIT := 1200
-const OUT := "res://out/pack_parry.txt"
+const OUT := "out/pack_parry.txt"  # under the project folder; not a res:// literal: a fresh checkout has no such file
 
 var _lines := PackedStringArray()
 
@@ -22,7 +22,7 @@ func after_each() -> void:
 
 
 func _write() -> void:
-	var file := FileAccess.open(ProjectSettings.globalize_path(OUT), FileAccess.WRITE)
+	var file := FileAccess.open(ProjectSettings.globalize_path("res://").path_join(OUT), FileAccess.WRITE)
 	if file != null:
 		file.store_string("\n".join(_lines) + "\n")
 		file.close()

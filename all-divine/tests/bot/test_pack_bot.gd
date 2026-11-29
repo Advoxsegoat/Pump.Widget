@@ -6,7 +6,7 @@ extends TestCase
 ## way, so that the harness cannot rot.
 
 const MAIN := "res://main/main.tscn"
-const OUT := "res://out/pack_bot.txt"
+const OUT := "out/pack_bot.txt"  # under the project folder; not a res:// literal: a fresh checkout has no such file
 
 
 func after_each() -> void:
@@ -78,7 +78,7 @@ func test_sweep_the_bot_against_the_pack_before_and_after_the_ring() -> void:
 			dealt += r.dealt
 			deaths += r.deaths
 		lines.append("%s, five seeds of 1,800 frames: lost %.0f hp in all (%.1f a seed), %d blows landed (%.1f a seed), %d parried, dealt %.0f, %d deaths" % ["after the ring" if slowed else "before", taken, taken / 5.0, hits, hits / 5.0, parried, dealt, deaths])
-	var file := FileAccess.open(ProjectSettings.globalize_path(OUT), FileAccess.WRITE)
+	var file := FileAccess.open(ProjectSettings.globalize_path("res://").path_join(OUT), FileAccess.WRITE)
 	file.store_string("\n".join(lines) + "\n")
 	file.close()
 	for line in lines:
