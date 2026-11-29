@@ -229,7 +229,9 @@ func _physics_process(_delta: float) -> void:
 		_reorder_along_the_arc()
 		_look(false)
 	for member in _fighters:
-		(member.brain as EnemyBrain).flank_angle = _given.get(member.get_instance_id(), NAN)
+		var brain := member.brain as EnemyBrain
+		brain.flank_angle = _given.get(member.get_instance_id(), NAN)
+		brain.flank_by_sight = _wall_near()  # (the open: no wall near him, no change)
 		_apply_route(member)
 	if _chain_end >= 0:
 		# Every member of the chain waits for its beat, and waits out the chain once it has chosen: its own rest (which a finished attack
@@ -244,11 +246,23 @@ func _physics_process(_delta: float) -> void:
 			_end_chain(true)
 
 
-# With the places spread over an open arc (a wall is near him), the members who have not yet arrived are looked at again every LOOK_EVERY
-# frames: they come from far, nearly in line, and the order they will stand along the arc shows only as they come nearer; the places follow
+# Whether a wall is near him: some cell of the circle does not stand (with the alley round: it is passed, or shut). In the open none is.
+func _wall_near() -> bool:
+	if def.pass_range <= 0.0:
+		return false
+	for c in _stand.size():
+		if _stand[c] == 0:
+			return true
+	return false
+
+
+# With the places spread over an open arc (a wall is near him), or round a wall that passes (the ring about the base line), the members who have
+# not yet arrived are looked at again every LOOK_EVERY frames: they come from far, nearly in line, and the order they will stand along the arc shows only as they come nearer; the places follow
 # the order. Once any member stands at its place the order is kept. (No queries: the cells are those of the last look.)
 func _reorder_along_the_arc() -> void:
-	if not _open_ideal or Game.play_frames < _reorder_at or _cells.size() != RING_CELLS:
+	if Game.play_frames < _reorder_at or _cells.size() != RING_CELLS:
+		return
+	if not _open_ideal and not _wall_near():
 		return
 	_reorder_at = Game.play_frames + LOOK_EVERY
 	var there := Vector2(_target.global_position.x, _target.global_position.z)
@@ -257,9 +271,19 @@ func _reorder_along_the_arc() -> void:
 		if not is_nan(spot) and (Vector2(member.global_position.x - there.x, member.global_position.z - there.y) - Vector2(sin(spot), cos(spot)) * _ring).length() <= EnemyBrain.FLANK_LEAVE:
 			return
 	var before := _ideal.duplicate()
-	_spread_over_open_arc(_cells)
+	if _open_ideal:
+		_spread_over_open_arc(_cells)
+	else:
+		var order_before := _order.duplicate()
+		var base_before := _base
+		_reform()  # (the ring about the base line, the members in the order they stand now)
+		if _order == order_before:
+			_ideal = before  # the same order: the places stay where they were (a base line that drifts as they come in moves no one)
+			_base = base_before
+			return
+	var moved := deg_to_rad(1.0 if _open_ideal else DEAD_BAND_DEG)  # (a place that moves less than the dead band changes no spot)
 	for id: int in _ideal:
-		if absf(wrapf(float(_ideal[id]) - float(before.get(id, NAN)), -PI, PI)) > deg_to_rad(1.0) or not before.has(id):
+		if absf(wrapf(float(_ideal[id]) - float(before.get(id, NAN)), -PI, PI)) > moved or not before.has(id):
 			_look(true)
 			return
 
@@ -626,6 +650,7 @@ func _release(member: Actor) -> void:
 		brain.flank_angle = NAN
 		brain.flank_range = NAN
 		brain.flank_way = 0.0
+		brain.flank_by_sight = false
 		brain.commit_at = -1
 	_given.erase(member.get_instance_id())
 	_way.erase(member.get_instance_id())
@@ -701,4 +726,5 @@ func _exit_tree() -> void:
 			brain.flank_angle = NAN
 			brain.flank_range = NAN
 			brain.flank_way = 0.0
+			brain.flank_by_sight = false
 			brain.commit_at = -1

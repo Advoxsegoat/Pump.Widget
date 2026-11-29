@@ -3,11 +3,13 @@ extends RefCounted
 ## What is seen of the Hand's Pack on the Rack Walk, frame by frame (F3 systems Task 6, the alley's fix round): call `sample` once after each
 ## play frame. A member PRESSES when its stick is pushed and its body goes nowhere (nothing busy: not in a move, not frozen, not in a
 ## reaction), whatever it is pressed on (a wall, a prop, the shut gate: the gate is a shape, not a slide collision). A member TURNS BACK when
-## going to a place (engaged, no plan, not busy) it reverses the way it goes round him at more than 15 degrees a second. A fighter (engaged or
+## going to a place (engaged, no plan, not busy, 1.8 m or more from him) it reverses the way it goes round him at more than 15 degrees a second. A fighter (engaged or
 ## attacking) with no spot is SPOTLESS; the squad's spot is the place it is sent to, and it STANDS when it is within 0.8 m of it.
 
 const STAND_WITHIN := 0.8
 const TURN_RATE_DEG := 15.0
+## A member nearer him than this is in a fight at close quarters, not going to a place: its small swings are not turning back.
+const GOING_FROM := 1.8
 
 var members: Array[Actor]
 var player: Actor
@@ -114,7 +116,7 @@ func sample() -> void:
 				stood_run[n] = 0
 		else:
 			stood_run[n] = 0
-		var going := brain.mode == EnemyBrain.Mode.ENGAGED and brain.plan() == null and not busy
+		var going := brain.mode == EnemyBrain.Mode.ENGAGED and brain.plan() == null and not busy and dp >= GOING_FROM
 		if going:
 			nearest_going = minf(nearest_going, dp)
 			var b := atan2(now.x - player.global_position.x, now.z - player.global_position.z)

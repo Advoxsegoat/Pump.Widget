@@ -76,6 +76,10 @@ var flank_angle := NAN
 ## whichever is shorter (0: the shorter way, as ever), for a way round that is shut on the shorter side. Both inert at their defaults.
 var flank_range := NAN
 var flank_way := 0.0
+## Whether it goes to its spot only while its target is within FLANK_REACH: further off it comes as an ordinary foe does (the alley round: a wall
+## can lie between it and a spot it cannot see, and only an ordinary foe knows to go round it). It does not choose an attack by itself
+## until it stands at its spot, far or near. Inert (false) by default.
+var flank_by_sight := false
 var commit_at := -1
 var flank_blocked := false
 ## The stick its last think pushed (x, z; 0 for none): what a test reads to tell a foe that stands from one that is held.
@@ -191,6 +195,8 @@ const FLANK_ARRIVE := 0.3
 const FLANK_LEAVE := 0.8
 const FLANK_JOG := 3.0
 const FLANK_EASE := 1.5
+## With `flank_by_sight`, a member goes to its spot only within this many metres of its target: further off it comes as an ordinary foe does.
+const FLANK_REACH := 6.0
 ## Going to its spot it turns aside from what a body could not walk a stride into, by the first of these (degrees) that is clear, and holds
 ## that side for FLANK_STEER_HOLD physics frames; held up within FLANK_STUCK_NEAR metres of the spot it says so (`flank_blocked`).
 const FLANK_STEERS: Array[float] = [35.0, 70.0, 105.0]
@@ -267,6 +273,7 @@ var _alarm := false  # woken or alarmed: it engages on its next think, if it has
 var _flanking := false  # walking to its flank spot (see _flank)
 var _steer_side := 0.0  # which way (1 or -1) it is turning aside from a thing on the way to its spot, 0 for none (see _clear_way)
 var _steer_until := 0  # the physics frame until which it goes on turning that way
+var _steer_from := 0  # the first of FLANK_STEERS it tries while it goes on turning: the one it turned by last (it does not flick back to a smaller turn)
 var _slot_query: PhysicsShapeQueryParameters3D  # the ball slot_stands asks with, kept
 var _falter_until := -1  # the `Game.play_frames` before which it chooses no attack, held back by `falter` (-1: not held)
 
@@ -563,7 +570,7 @@ func _space(actor: Actor, intent: Intent, delta: float) -> void:
 	var distance := to.length()
 	if distance < 1e-4:
 		return
-	if not is_nan(flank_angle):
+	if not is_nan(flank_angle) and not (flank_by_sight and distance > FLANK_REACH):
 		_flank(actor, intent, delta, to, distance)
 		return
 	var toward := to / distance
@@ -625,6 +632,8 @@ func _flank(actor: Actor, intent: Intent, delta: float, to: Vector2, distance: f
 		way = spot.normalized()
 	intent.move = _clear_way(actor, way.normalized(), spot) * (JOG_PUSH if error > FLANK_JOG else WALK_PUSH)
 	if _watch_blocked(actor, intent, delta):
+		if flank_by_sight:
+			_note_snag()  # (a foe held up on its way goes round what holds it up, as an ordinary foe does when it re-angles)
 		_steer_until = 0
 		_steer_side = -_steer_side if _steer_side != 0.0 else 1.0  # the other way round the thing, first, next time
 		flank_blocked = flank_blocked or error <= FLANK_STUCK_NEAR
@@ -636,21 +645,24 @@ func _flank(actor: Actor, intent: Intent, delta: float, to: Vector2, distance: f
 func _clear_way(actor: Actor, way: Vector2, spot: Vector2) -> Vector2:
 	var frame := Engine.get_physics_frames()
 	if frame < _steer_until and _steer_side != 0.0:
-		for deg: float in FLANK_STEERS:
-			var kept := way.rotated(_steer_side * deg_to_rad(deg))
+		for i in range(_steer_from if flank_by_sight else 0, FLANK_STEERS.size()):
+			var kept := way.rotated(_steer_side * deg_to_rad(FLANK_STEERS[i]))
 			if _has_room(actor, kept):
+				_steer_from = i
 				return kept
 	if _has_room(actor, way):
 		_steer_side = 0.0
+		_steer_from = 0
 		return way
 	var first := signf(way.cross(spot)) if _steer_side == 0.0 else _steer_side
 	if first == 0.0:
 		first = 1.0
-	for deg: float in FLANK_STEERS:
+	for i in FLANK_STEERS.size():
 		for side: float in [first, -first]:
-			var turned := way.rotated(side * deg_to_rad(deg))
+			var turned := way.rotated(side * deg_to_rad(FLANK_STEERS[i]))
 			if _has_room(actor, turned):
 				_steer_side = side
+				_steer_from = i
 				_steer_until = frame + FLANK_STEER_HOLD
 				return turned
 	return way
@@ -674,12 +686,18 @@ func _track_progress(error: float, delta: float) -> void:
 		_best_error = error
 
 
-# Tries another angle: the circling turns the other way and the heading swings REANGLE_DEG that way.
-func _reangle() -> void:
-	# Task 15c: stuck where the line is clear but a body cannot walk it (a wall's corner in the way): that is a wall, and he goes round it.
+# Task 15c: stuck where the line is clear but a body cannot walk it (a wall's corner in the way): that is a wall, and he goes round it
+# (`_go_round` plans a way though the line is clear). A foe held up goes through this when it re-angles, and a squad's member held up on its
+# way to its spot (`_flank`) goes through it too: it has no re-angling of its own.
+func _note_snag() -> void:
 	if _self != null and target != null and is_instance_valid(target) and _same_level(_self) and not _goal_at(_self.get_world_3d().direct_space_state,
 			Vector2(_self.global_position.x, _self.global_position.z), _self.global_position.y, [_self.get_rid(), target.get_rid()]):
 		_snagged = true
+
+
+# Tries another angle: the circling turns the other way and the heading swings REANGLE_DEG that way.
+func _reangle() -> void:
+	_note_snag()
 	# Task 14f turned the circling toward the wider gap here. Since a foe plans a way round what blocks him (Task 15c) that rule decided nothing a
 	# test or a measured fight could see (the whole suite and every place of the stand-about fixtures play the same with and without it), and
 	# it was retired: the circling turns the other way, and the room check below keeps it out of a wall.
