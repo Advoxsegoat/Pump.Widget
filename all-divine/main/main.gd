@@ -94,6 +94,9 @@ var user_args := PackedStringArray()
 ## A seam for tests: the run is a player's (the engine was given no script) whichever process it is in. A test process is a script's, so a Main
 ## a test makes starts in the yard unless it sets this or `stretch_start`.
 var run_as_player := false
+## For the reels (the demo reel and the story reel are scenes that extend Main and run with no script, which would be a player's run): when
+## true and `stretch_start` is empty, the run starts in the yard whatever the arguments. A reel is the yard's.
+var yard_only := false
 
 var _stretch_hud: StretchHud  # the Hud's stretch line, while the region is the stretch
 var _stretch_new := false  # the stretch the region is to make is a new game that reads and writes no file
@@ -137,7 +140,9 @@ func _ready() -> void:
 			get_tree().quit(EXIT_REFUSED)
 			return
 		replaying = _load_recording(arguments["replay"])
-	var wanted := stretch_start if not stretch_start.is_empty() else parse_stretch(given, PackedStringArray() if run_as_player else OS.get_cmdline_args())
+	var wanted := stretch_start
+	if wanted.is_empty() and not yard_only:
+		wanted = parse_stretch(given, PackedStringArray() if run_as_player else OS.get_cmdline_args())
 	if SelfTest.active:
 		wanted = ""  # the self-test fights in the yard
 	elif replaying != null and replaying.region == BILIBARA:

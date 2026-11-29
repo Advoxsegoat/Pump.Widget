@@ -79,12 +79,13 @@ static func read_arguments(args: PackedStringArray) -> Dictionary:
 
 
 func _ready() -> void:
-	var arguments := read_arguments(OS.get_cmdline_user_args())
+	var arguments := read_arguments(user_args if not user_args.is_empty() else OS.get_cmdline_user_args())  # user_args: Main's test seam
 	scene_id = StringName(arguments["scene"])
 	capture = arguments["capture"]
 	out_dir = arguments["out"]
 	empty_too = arguments["empty"]
 	draw_all = arguments["draw_all"]
+	yard_only = true  # a reel is the yard's, whatever the run's arguments
 	super()
 	var path := "res://scenes/story/%s/shots.tres" % scene_id
 	if scene_id == &"" or not ResourceLoader.exists(path):

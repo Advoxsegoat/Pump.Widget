@@ -283,3 +283,45 @@ func test_a_game_that_starts_in_the_yard_begins_its_fight_as_before() -> void:
 	await frames(3)
 	assert_true(main.arena() != null, "the yard's arena")
 	assert_true(main.stretch == null, "no run")
+
+
+# A reel is the yard's: the demo reel and the story reel are scenes whose root extends Main and that run with no -s, so a player's run of
+# them would boot the town. Each is made here as the seam that stands for a run with no script (`run_as_player`).
+func _reel_in_a_players_run(path: String) -> Main:
+	Game.reset()
+	var reel := (load(path) as PackedScene).instantiate() as Main
+	reel.save_dir = DIR
+	reel.run_as_player = true
+	reel.user_args = PackedStringArray(["--scene=fixture_yard_entrance"])  # the story reel stops at once without a scene (the demo reel reads none)
+	return track(reel) as Main
+
+
+func test_the_demo_reel_is_filmed_in_the_yard_though_the_run_is_a_players() -> void:
+	var reel := _reel_in_a_players_run("res://demo/demo_reel.tscn")
+	await frames(1)
+	assert_eq(reel.region.scene_file_path, "res://world/training_yard/training_yard.tscn", "the demo reel is in the yard")
+	assert_true(reel.stretch == null, "with no stretch run")
+
+
+func test_the_story_reel_is_filmed_in_the_yard_though_the_run_is_a_players() -> void:
+	var reel := _reel_in_a_players_run("res://tools/story/story_reel.tscn")
+	await frames(1)
+	assert_eq(reel.region.scene_file_path, "res://world/training_yard/training_yard.tscn", "the story reel is in the yard")
+	assert_true(reel.stretch == null, "with no stretch run")
+
+
+func test_a_plain_main_made_the_same_way_is_still_in_the_town() -> void:
+	var main := _main("", PackedStringArray(), true)
+	await frames(1)
+	assert_eq(main.region.scene_file_path, "res://world/bilibara/bilibara.tscn", "a plain main is in the town")
+
+
+func test_yard_only_does_not_hold_back_a_start_that_is_asked_for_by_name() -> void:
+	Game.reset()
+	var main := (load(MAIN) as PackedScene).instantiate() as Main
+	main.save_dir = DIR
+	main.stretch_start = "new"
+	main.yard_only = true
+	track(main)
+	await frames(1)
+	assert_eq(main.region.scene_file_path, "res://world/bilibara/bilibara.tscn", "stretch_start wins over yard_only")

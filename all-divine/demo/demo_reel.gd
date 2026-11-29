@@ -123,6 +123,7 @@ var _logging := false
 
 
 func _ready() -> void:
+	yard_only = true  # a reel is the yard's, whatever the run's arguments
 	super()
 	var fight := arena()
 	if fight != null:
