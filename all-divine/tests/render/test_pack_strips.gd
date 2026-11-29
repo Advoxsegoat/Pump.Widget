@@ -29,6 +29,11 @@ extends TestCase
 ##   pack_alley_north.png     him against the north wall; pack_alley_south.png against the south wall
 ##   pack_alley_walk.png      he walks 6 m east and back with the three round him (a frame every 30)
 ##   pack_alley_ring.png      the Bell rung with the three round him (a frame every 5)
+##
+## The alley's fix round (F6):
+##   pack_alley_fight.png     a real fight in the middle of the alley from the Pack's posts, the parrying player: 24 tiles of the first two chains
+##                            (a frame every 20, 480 frames: the first chain begins about frame 190 after the engage): the blows, the parries, where each member is when it strikes
+##   pack_alley_kill.png      he kills one of the three with the three round him: the two left re-form (12 tiles, a frame every 20)
 
 const MAIN := "res://main/main.tscn"
 const OUT := "out/story"
@@ -344,3 +349,93 @@ func test_the_bell_rung_with_the_three_round_him_in_the_alley() -> void:
 	tiles.append_array(await _tiles(11, 5, CLOSE, true))
 	_save("pack_alley_ring", tiles, 4, 2.0)
 	assert_true(main.stretch.encounters.squad(&"hands_pack").is_slowed(), "the ring slowed the Pack")
+
+
+# --- the alley's fix round ---
+
+func test_a_real_fight_in_the_middle_of_the_alley() -> void:
+	await _game(ALLEY + Vector3(3.0, 0, 0), 270.0)  # (the player of the Rack Walk sweeps: x -11, the Pack's first foe posted 7 m west of him)
+	var bot := ParryBot.new()
+	main.player.set_brain(bot)
+	var squad := main.stretch.encounters.squad(&"hands_pack")
+	var strikes: Array = []
+	var round_at := -1
+	var chain_at := -1
+	var outcomes := PackedStringArray()
+	main.player.got_hit.connect(func(result: HitResult, _event: HitEvent) -> void: outcomes.append(HitResult.Outcome.keys()[result.outcome]))
+	for m in _pack():
+		(m.brain as EnemyBrain).engage_now()
+		m.runner.move_started.connect(func(move: MoveData) -> void:
+			if move.kind == MoveData.Kind.ATTACK:
+				strikes.append([frame_count(), String(m.name), Vector2(m.global_position.x - main.player.global_position.x, m.global_position.z - main.player.global_position.z)]))
+	var tiles: Array[Image] = []
+	var hidden := 0
+	var chains_seen := 0
+	var chain_starts: Array[int] = []
+	var arrived := {}
+	var start := frame_count()
+	for k in 24:
+		tiles.append(await _crop(WIDE, false))
+		for f in 20:
+			await frames(1)
+			if chain_at < 0 and squad.chain_running():
+				chain_at = frame_count()
+			if squad.chains > chains_seen:
+				chains_seen = squad.chains
+				chain_starts.append(frame_count())
+			for m in _pack():
+				var slot := squad.slot_of(m)
+				if not arrived.has(m.name) and not is_nan(slot) and Vector2(m.global_position.x - main.player.global_position.x - sin(slot) * 2.2, m.global_position.z - main.player.global_position.z - cos(slot) * 2.2).length() <= 0.8:
+					arrived[m.name] = frame_count()
+			if round_at < 0 and arrived.size() == 3:
+				round_at = frame_count()
+		var behind := false
+		for m in _pack():
+			var d := Vector2(m.global_position.x - main.player.global_position.x, m.global_position.z - main.player.global_position.z)
+			if PackStage.attacking(m) and d.y < 0.0 and absf(d.x) < 0.7 and d.length() < 2.0:
+				behind = true
+		hidden += 1 if behind else 0
+	_save("pack_alley_fight", tiles, 4, 1.5)
+	var ends := []
+	for m in _pack():
+		var slot := squad.slot_of(m)
+		ends.append("%s spot %s at %.2f m, mode %d" % [String(m.name).substr(11), "none" if is_nan(slot) else str(roundi(rad_to_deg(slot))), Vector2(m.global_position.x - main.player.global_position.x, m.global_position.z - main.player.global_position.z).length(), (m.brain as EnemyBrain).mode])
+	print("PACK fight ends: %s" % [ends])
+	var line := "fight (frames counted from the engage at %d): chains began at %s, each member first stood at its spot at %s, %d blows thrown (%s), outcomes %s, tiles with a striking member north of him and close behind his sprite %d of 24" % [start, str(chain_starts), str(arrived), strikes.size(), str(strikes.slice(0, 8)), outcomes, hidden]
+	print("PACK ", line)
+	assert_true(chain_at >= 0, "a chain began")
+	assert_true(outcomes.count("PARRIED") >= 3, "the parrying player parried the first chain (%s)" % [outcomes])
+
+
+func test_he_kills_one_and_the_two_left_re_form() -> void:
+	await _alley_game(ALLEY, 3.0)
+	var guard := 0
+	while guard < 600 and not _stand_round():
+		await frames(1)
+		guard += 1
+	assert_true(_stand_round(), "the three stand round him")
+	var victim := _pack()[0]
+	var tiles: Array[Image] = [await _crop(WIDE, false)]
+	victim.die()
+	var squad := main.stretch.encounters.squad(&"hands_pack")
+	var spots: Array = []
+	for k in 11:
+		for f in 20:
+			await frames(1)
+		tiles.append(await _crop(WIDE, false))
+		var line := []
+		for m in _pack():
+			if not m.dead:
+				var slot := squad.slot_of(m)
+				line.append("%s %s" % [String(m.name).substr(11), "none" if is_nan(slot) else str(roundi(rad_to_deg(slot)))])
+		spots.append(", ".join(line))
+	_save("pack_alley_kill", tiles, 3, 1.5)
+	print("PACK kill: spots by tile (member, degrees): %s" % [spots])
+	for m in _pack():
+		if not m.dead:
+			assert_false(is_nan(squad.slot_of(m)), "%s holds a spot at the end" % m.name)
+
+
+## The play frame count (a test's own clock for a strip).
+func frame_count() -> int:
+	return Game.play_frames
