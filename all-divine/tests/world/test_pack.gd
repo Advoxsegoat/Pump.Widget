@@ -325,6 +325,7 @@ func test_the_ring_staggers_the_pack_where_it_stands_and_then_they_fight_as_the_
 			if inside[m.name] and PackStage.picture_gap(main, m.global_position) > 0.0:
 				out_of.append("%s at frame %d" % [m.name, f])
 	assert_true(out_of.is_empty(), "no member that was in the picture leaves it (%s)" % [out_of])
+	print("PACK stagger: furthest each stood from where it was at the ring over %d frames: %s m; first reaction frame ok; in the picture %d of 3" % [squad.def.falter_frames - 2, members.map(func(m: Actor) -> String: return "%.2f" % float(worst[m.name])), in_picture])
 	for m in members:
 		assert_eq(attacks[m.name], 0, "%s attacks nobody for the %d frames of the falter" % [m.name, squad.def.falter_frames])
 		assert_true(float(worst[m.name]) <= 2.0, "%s moves no more than 2 m from where it stood (%.2f m)" % [m.name, float(worst[m.name])])
