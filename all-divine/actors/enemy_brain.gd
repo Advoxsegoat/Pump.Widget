@@ -197,9 +197,8 @@ const FLANK_JOG := 3.0
 const FLANK_EASE := 1.5
 ## With `flank_by_sight`, a member goes to its spot only within this many metres of its target: further off it comes as an ordinary foe does.
 const FLANK_REACH := 6.0
-## With `flank_by_sight`: how far (metres) off the ring's range it stops, and may stand before it sets off again.
-const FLANK_RADIAL_ARRIVE := 0.08
-const FLANK_RADIAL_LEAVE := 0.15
+## With `flank_by_sight`: how near the spot (metres) it stops.
+const FLANK_ARRIVE_TIGHT := 0.1
 ## Going to its spot it turns aside from what a body could not walk a stride into, by the first of these (degrees) that is clear, and holds
 ## that side for FLANK_STEER_HOLD physics frames; held up within FLANK_STUCK_NEAR metres of the spot it says so (`flank_blocked`).
 const FLANK_STEERS: Array[float] = [35.0, 70.0, 105.0]
@@ -620,11 +619,10 @@ func _flank(actor: Actor, intent: Intent, delta: float, to: Vector2, distance: f
 	var ring := def.preferred_range
 	var spot := to + Vector2(sin(flank_angle), cos(flank_angle)) * ring  # from the actor to the spot
 	var error := spot.length()
-	# Where a squad has a wall near him (`flank_by_sight`) it stands on the ring's range: within FLANK_RADIAL_ARRIVE of it to stop, and it sets
-	# off again past FLANK_RADIAL_LEAVE (a stop within FLANK_ARRIVE of the spot could be 0.3 m short of the ring, where it had come out to it).
-	var radial := absf(distance - ring)
-	var arrived := error <= FLANK_ARRIVE and (not flank_by_sight or radial <= FLANK_RADIAL_ARRIVE)
-	var staying := not _flanking and error <= FLANK_LEAVE and (not flank_by_sight or radial <= FLANK_RADIAL_LEAVE)
+	# Where a squad has a wall near him (`flank_by_sight`) it stops closer to the spot, FLANK_ARRIVE_TIGHT: a stop 0.3 m from the spot could be
+	# 0.28 m short of the ring's range, where it had come out to it, and it stood there for good.
+	var arrived := error <= (FLANK_ARRIVE_TIGHT if flank_by_sight else FLANK_ARRIVE)
+	var staying := not _flanking and error <= FLANK_LEAVE
 	if arrived or staying:
 		_flanking = false
 		_blocked = 0.0
