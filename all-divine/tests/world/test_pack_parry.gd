@@ -18,9 +18,17 @@ const LIMIT := 1200
 const OUT := "out/pack_parry.txt"  # under the project folder; not a res:// literal: a fresh checkout has no such file
 
 var _lines := PackedStringArray()
+var _kept_range := 0.0
+var _kept := false
+## The Pack's `pass_range` on the Rack Walk in this test: the alley round (the Pack surrounds him there, blows come from both sides). Set here, so
+## that the sweep is the surround whatever the data says; the data's value comes back after each test.
+const WALK_PASS_RANGE := 1.4
 
 
 func after_each() -> void:
+	if _kept:
+		(Registry.fetch(&"squads", &"hands_pack") as SquadDef).pass_range = _kept_range
+		_kept = false
 	InputFeed.release()
 	Game.reset()
 	StretchRun.start_seed(0)
@@ -41,10 +49,12 @@ func _through(run: Dictionary, bot: ParryBot) -> Dictionary:
 	var outcomes := PackedStringArray()
 	player.got_hit.connect(func(result: HitResult, _event: HitEvent) -> void: outcomes.append(HitResult.Outcome.keys()[result.outcome]))
 	var thrown := {}
+	var sides := {north = 0, south = 0}
 	for m in members:
 		m.runner.move_started.connect(func(move: MoveData) -> void:
 			if move.kind == MoveData.Kind.ATTACK:
-				thrown[m.name] = true)
+				thrown[m.name] = true
+				sides["north" if m.global_position.z < player.global_position.z else "south"] += 1)
 	var frames_played := 0
 	var before := player.stats.hp
 	for f in LIMIT:
@@ -56,13 +66,15 @@ func _through(run: Dictionary, bot: ParryBot) -> Dictionary:
 	var guarded := outcomes.count("GUARDED")
 	var hit := outcomes.count("HIT") + outcomes.count("GUARD_BREAK") + outcomes.count("GRABBED") + outcomes.count("CAUGHT")
 	return {unhit = player.stats.hp >= before and hit == 0, hp = player.stats.hp, outcomes = outcomes, thrown = thrown.size(), parried = parried, guarded = guarded,
-			taps = bot.taps, late = bot.late, frames = frames_played}
+			taps = bot.taps, late = bot.late, frames = frames_played, sides = sides}
 
 
-func _sweep(label: String, stage: Callable, slowed: bool) -> void:
+func _sweep(label: String, stage: Callable, slowed: bool, both_sides := false) -> void:
 	var through := 0
 	var parried := 0
 	var guarded := 0
+	var north := 0
+	var south := 0
 	for s in SEEDS:
 		var bot := ParryBot.new()
 		var run: Dictionary = await stage.call(s, bot)
@@ -76,6 +88,8 @@ func _sweep(label: String, stage: Callable, slowed: bool) -> void:
 			through += 1
 		parried += result.parried
 		guarded += result.guarded
+		north += result.sides.north
+		south += result.sides.south
 		if run.has("arena"):
 			await PackStage.free_yard(self, run)
 		else:
@@ -83,7 +97,10 @@ func _sweep(label: String, stage: Callable, slowed: bool) -> void:
 			await frames(2)
 			Game.reset()
 			Game.change(Game.State.PLAY)
-	_lines.append("%s: %d of %d seeds through the first chain unhit (%d blows parried, %d guarded)" % [label, through, SEEDS.size(), parried, guarded])
+	_lines.append("%s: %d of %d seeds through the first chain unhit (%d blows parried, %d guarded; blows thrown from the north side of him %d, from the south %d)" % [label, through, SEEDS.size(), parried, guarded, north, south])
+	print("PACK parry ", _lines[-1])
+	if both_sides:
+		assert_true(north > 0 and south > 0, "%s: blows came from both sides of him (north %d, south %d)" % [label, north, south])
 	_write()
 	assert_true(through >= AT_LEAST, "%s: at least %d of %d seeds through the first chain unhit (%d); %s" % [label, AT_LEAST, SEEDS.size(), through, "; ".join(_lines.slice(-6))])
 
@@ -94,6 +111,11 @@ func _yard(s: int, bot: ParryBot) -> Dictionary:
 
 # On the Rack Walk he stands in the middle of the alley a few metres from where the Pack's first foe is posted, facing it.
 func _walk(s: int, bot: ParryBot) -> Dictionary:
+	var def := Registry.fetch(&"squads", &"hands_pack") as SquadDef
+	if not _kept:
+		_kept = true
+		_kept_range = def.pass_range
+	def.pass_range = WALK_PASS_RANGE
 	return await PackStage.rack_walk(self, s, bot, Vector3(-11.0, 0, -22.5), 270.0, {tough = false})
 
 
@@ -102,7 +124,7 @@ func test_a_player_who_parries_every_blow_is_through_the_first_chain_unhit_in_th
 
 
 func test_a_player_who_parries_every_blow_is_through_the_first_chain_unhit_on_the_rack_walk() -> void:
-	await _sweep("rack walk", _walk, false)
+	await _sweep("rack walk", _walk, false, true)
 
 
 func test_the_same_player_is_through_the_first_chain_unhit_in_the_yard_after_the_ring() -> void:

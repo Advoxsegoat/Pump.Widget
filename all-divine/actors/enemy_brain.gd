@@ -70,6 +70,12 @@ var home_facing: Variant = null
 ## BLOCKED_AFTER (a wall, a prop, a body): whoever gave it the spot reads it and sets it false again.
 signal attack_chosen
 var flank_angle := NAN
+## Where the way round to its spot lies through places too near a wall for it to go round at `preferred_range` (the alley round): the range
+## (metres) from the target it goes round at while that lasts, NAN for `preferred_range`; it comes out to `preferred_range` for its spot
+## (which stands at it) when the squad sets NAN again. And `flank_way`: 1 or -1 sends it round the circle the way the angle rises or falls
+## whichever is shorter (0: the shorter way, as ever), for a way round that is shut on the shorter side. Both inert at their defaults.
+var flank_range := NAN
+var flank_way := 0.0
 var commit_at := -1
 var flank_blocked := false
 ## The stick its last think pushed (x, z; 0 for none): what a test reads to tell a foe that stands from one that is held.
@@ -398,6 +404,8 @@ func going_home() -> bool:
 ## fights again as its def says. One that is not fighting (idle, noticing) only lets go of its spot and its commit.
 func scatter(frames: int) -> void:
 	flank_angle = NAN
+	flank_range = NAN
+	flank_way = 0.0
 	commit_at = -1
 	flank_blocked = false
 	_flanking = false
@@ -433,11 +441,13 @@ func falter(frames: int) -> void:
 ## Whether the spot on the circle round its target at `angle` (a world yaw, as `flank_angle`) is ground for a body with `room` metres to
 ## spare: nothing on the `world` layer within `room` of a ball at knee height, ground under it, and (with `lit`) a line from there to the
 ## target and a way in that a body can walk (`_goal_at`). What a squad asks before it sends a member to a spot.
-func slot_stands(angle: float, room := ROUND_BODY, lit := true) -> bool:
+## `at_range` (NAN: `preferred_range`) is how far from the target the spot is: a squad asks about the nearer ranges a body would walk a
+## shut cell of the circle at.
+func slot_stands(angle: float, room := ROUND_BODY, lit := true, at_range := NAN) -> bool:
 	if _self == null or target == null or not is_instance_valid(target):
 		return false
 	var space := _self.get_world_3d().direct_space_state
-	var there := Vector2(target.global_position.x, target.global_position.z) + Vector2(sin(angle), cos(angle)) * def.preferred_range
+	var there := Vector2(target.global_position.x, target.global_position.z) + Vector2(sin(angle), cos(angle)) * (def.preferred_range if is_nan(at_range) else at_range)
 	var y := _self.global_position.y
 	if _slot_query == null:
 		_slot_query = PhysicsShapeQueryParameters3D.new()
@@ -602,9 +612,14 @@ func _flank(actor: Actor, intent: Intent, delta: float, to: Vector2, distance: f
 	var toward := to / distance
 	var bearing := atan2(-to.x, -to.y)  # of the actor, seen from the target
 	var arc := wrapf(flank_angle - bearing, -PI, PI)
+	if flank_way > 0.0:
+		arc = fposmod(flank_angle - bearing, TAU)  # the way the angle rises, however far
+	elif flank_way < 0.0:
+		arc = -fposmod(bearing - flank_angle, TAU)
+	var go_at := ring if is_nan(flank_range) else flank_range  # the range it goes round at (nearer him where a wall is too near for the ring's)
 	var round_way := Vector2(cos(bearing), -sin(bearing)) * signf(arc)  # along the circle toward the spot
-	var k_round := clampf(absf(arc) * ring / FLANK_EASE, 0.0, 1.0)
-	var k_in := clampf((distance - ring) / FLANK_EASE, -1.0, 1.0)
+	var k_round := clampf(absf(arc) * go_at / FLANK_EASE, 0.0, 1.0)
+	var k_in := clampf((distance - go_at) / FLANK_EASE, -1.0, 1.0)
 	var way := round_way * k_round + toward * k_in
 	if way.length() < 1e-3:
 		way = spot.normalized()
