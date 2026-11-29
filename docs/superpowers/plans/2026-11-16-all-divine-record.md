@@ -17,6 +17,12 @@ reads the code again and will find afresh whatever those lists held. F0's record
 - A commit that changes only docs, or only render tests, needs no whole headless run. Cost if wrong: a red cloud run.
 - A small fix round (specific findings, each with its test, the reviewer's own mutations repeated) is checked by the controller instead
   of a second reviewer, and that is written down each time. Cost if wrong: the final whole-branch review reads the code again.
+- **One agent at a time, one task at a time** (the owner, Nov 28: "focus one agent at a time now, and now focus up on one task and
+  finish what you can and take your time deliberately"). It replaces "four at a time"; no side lanes. A task is a chain of single
+  agents: implementer, reviewer, a verifier for a serious finding, then a fix round of one implementer and one independent check.
+- A brief's "before you report" names the whole rendered suite (the five shards, or the cloud run of the agent's last push read to
+  its end), not a list of rendered tests: a list misses the rigs a change reaches sideways (two were red in the cloud after Task 4).
+  Cost if wrong: about 20 minutes more a round.
 
 ## Rulings
 
@@ -163,6 +169,30 @@ reads the code again and will find afresh whatever those lists held. F0's record
   stands again must pay petals again (Task 3's watch connects once: a finding handed to Task 4's brief). Cost if wrong: none.
 - Task 4's brief also rules: a foe with a home goes home after any stand-down; a rest in the middle of a fight is not refused (put to
   the owner as a question); `loop_straggler` and `lane_north` move to 12.2 m from the nearer respawn.
+- Task 4 (foes placed, the game starts in the town) was built on Nov 28 and 29 by agents one after another: an implementer for the
+  encounters, a second for the town start and the feel, an independent reviewer, a verifier of the review's serious finding; then a
+  fix round of one implementer and one independent check. No usage stop. The review ran 16 mutations (each red), mutated the start's
+  argument reading seven ways (each red), played the loop with real input both ways round, and fuzzed kills, deaths, rests and loads.
+- Ruling: **two posts stand further out than the brief's table**: `loop_straggler` at (-32.5, -17.5) and `lane_north` at (27.5, -48.5).
+  A rest can be pressed 2 m from the plinth, and from there the picture showed them at 12.2 m. Cost if wrong: a data line each.
+- Ruling: **one foe is made on each play frame** (three on one frame were up to 10 ms); `spawned` fires when the last is made, and a
+  game begun in the street has its foes on frame 0. Cost if wrong: an encounter of three is whole a twentieth of a second later.
+- Ruling: the review's Important finding (the preview reel, the storyboard and the animatic filmed the town with live foes, since a
+  reel is a scene run with no script) is mended with `Main.yard_only`, set by both reels before `super()`. The other seams are for
+  tests: `Main.run_as_player`, `parse_stretch`'s `engine_args`, the story reel reading `Main.user_args`. Cost if wrong: three lines.
+- Ruling: **a woken foe with a home turns before it runs** (the strip showed a full stride side-on for ten frames): from the engage
+  to the first frame it faces him within 40 degrees its push is scaled by how far it faces him. The sleeper reaches him 0.4 s later
+  (60 frames against 36); an awake foe at its post already turned while noticing; a fight under way is byte-identical; the yard's
+  pin did not move. Cost if wrong: a posted foe's first second is unlike a yard foe's; one flag in `EnemyBrain`.
+- Ruling: **the walk with the town's foes live is measured** and held to the fight's bounds (3.0 / 8.0 / 36.0 ms; measured mean 2.4,
+  p99 4.3 to 4.8, longest 6.7 to 10.1); the budget's own walk empties the town first. Cost if wrong: a looser bound than the walk's 4.0.
+- Ruling: the picture rigs that measure the place empty the town (`StretchQuiet.empty`). Two that no agent's list named were red in
+  the cloud (run 710: what low things hide of a body; the roofs' flat tones) and were mended by the controller alone, a line each,
+  red and then green seen. Cost if wrong: those rigs never measure the place with the town's foes in it (they never did).
+- Merged Nov 29: lane bot's head (b84a95a, cloud run 711); `tools/test.sh` 2287 passed on 503efbc, the two rig mends after it
+  are render tests only.
+- The shrine spike (three looks for the shrines, pictures only) was stopped by a usage limit on Nov 28 with its pictures made; it is
+  parked until its sheets are put together for the owner.
 
 ### The texture pass (the owner's choices 1.A and 2.A of Nov 16)
 
@@ -255,6 +285,13 @@ reads the code again and will find afresh whatever those lists held. F0's record
 - Task 3: the pile's column may be faint at the far end of the street in motion (judged on stills only): the owner's checklist.
 - Task 5: the flood fill's memo is keyed by the region's solid bodies, so a test that opens many gates pays for one fill each.
 - The picture tests that save a PNG need `out/shots` to exist: in a fresh copy they fail with "Can't save PNG".
+- Task 4: a foe that gives up finishes its move (about 0.6 s standing in its attack pose) before it turns home: no slide, no snap.
+- Task 4: the in-game dying-locked-on and dying-in-a-grab tests cannot see the host's release (the four host-level tests do); the
+  picture tests do not see a +5 m change of the stand-in radius (measured gaps 270 px against a 120 px margin).
+- Task 4: a foe's `_ready` is about 2 ms (a pool would be the way); the step a foe is made on was 2.9 to 6.7 ms against the 8 held.
+- Task 4: the wake test for an awake foe at its post cannot be red first (that foe already turned while noticing): it only guards.
+- A stray file `/host.bak` (a copy of `encounter_host.gd`) lies at the build machine's filesystem root; its removal was refused and
+  is not retried. Nothing reads it and it is in no commit.
 
 ## Findings kept for the final review
 
@@ -277,6 +314,11 @@ reads the code again and will find afresh whatever those lists held. F0's record
 
 - `tests/actors` `test_foe_planning` wall40x8 measures thread time: it failed once while another lane was rendering, and passed alone.
 - The first `tools/godot.sh --import` after a merge crashed once with signal 11 (malloc, unaligned tcache chunk); the rerun was clean.
+- A render-side hitch the first time a new kind of foe is drawn is not measured (every timing is the headless step's thread time).
+- `test_foe_planning` now has two load-sensitive cases (wall40x8, eight foes behind a gate).
+- Rendered rigs that enter the town with its foes live and pass (`test_bilibara_cost`, `test_bilibara_shots`, the saved views and the
+  owner's sheet in `test_bilibara_view`, `test_ground_pictures`, two of `test_bilibara_pile`, `test_petal_hud_shots`) are not isolated
+  from foes coming and going, and the pictures they save for the owner now show the town's foes.
 
 ## For the owner's checklists (kept in STATE.md)
 
@@ -289,3 +331,5 @@ reads the code again and will find afresh whatever those lists held. F0's record
 - The fronts' wood: dark as before; three looks were put to the owner on Nov 23 with pictures (STATE.md, the stretch's checklist,
   item 3).
 - The shrines: each reads as a dark stone with a few petals above it, and the two look alike (pictures sent on Nov 23).
+- Task 4: a rest with foes on him (recommended: the shrine refuses), the sleeper's turn before he runs, the continued game, the two
+  moved posts and a foe finishing its swing before it goes home: STATE.md, "Owner checklist for the town's systems", items 12 to 15.
