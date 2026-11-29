@@ -25,6 +25,9 @@ signal world_reset
 signal player_fell
 ## The player stood up at his shrine after a death.
 signal respawned
+## A line for the Hud to say ("Rose Bell", "The Pack falters."), and a note for it to show (a notice's lines, an item's words).
+signal said(text: String)
+signal note_read(lines: PackedStringArray)
 
 ## Seconds after a fall that he stands up at the last shrine (the yard's own delay).
 const DEATH_DELAY := 3.0
@@ -99,6 +102,7 @@ static func start(region_node: Region, who: Actor, stretch_def: StretchDef, save
 		run.add_child(shrine)
 		shrine.global_position = shrine_def.plinth
 	run._make_gates()
+	run._make_places()
 	who.died.connect(run._on_player_died)
 	run._place_player()
 	run._petals_begin()
@@ -520,3 +524,93 @@ func _on_pile_wilted(_amount: int) -> void:
 		Sfx.play(WILT_CUE, _pile_node.global_position)
 	_free_pile()
 	mark_dirty()
+
+
+# --- Task 6: items, notices and the Bell ---
+# What lies in the world (`ItemPickup`, one for each `ItemPlace` of the def whose flag is not set, so a taken item does not lie there again
+# after a rest, a death or a load) and what stands in it (`NotePost`), each marked by a glint; and the item button, which rings the Bell.
+
+## At most one ring in this many play frames.
+const RING_EVERY := 60
+## The ring on the ground: how far it spreads (metres), how long it takes, and its look (the pale rose of the shrines).
+const RING_RADIUS := 6.0
+const RING_SECONDS := 0.7
+const RING_WIDTH := 0.16
+const RING_FILL := 0.1
+
+var _ring_free_at := 0  # the play frame from which the item can be rung again
+
+
+# The pickups and the notice posts of the def.
+func _make_places() -> void:
+	for place in def.items:
+		if place == null or place.item == null or flag(place.flag):
+			continue
+		var pickup := ItemPickup.new()
+		pickup.name = "Pickup_%s" % place.item.id
+		pickup.place = place
+		add_child(pickup)
+		pickup.global_position = place.at
+	for note in def.notes:
+		if note == null:
+			continue
+		var post := NotePost.new()
+		post.name = "Note_%s" % note.id
+		post.note = note
+		add_child(post)
+		post.global_position = note.at
+
+
+## Takes the item of `place`: it is his, the flag is set (and the game saved, with the item in it), the Hud says its name and shows its
+## words.
+func take_item(place: ItemPlace) -> void:
+	data.add_item(place.item.id)
+	set_flag(place.flag)
+	said.emit(place.item.title)
+	note_read.emit(place.item.words)
+
+
+## Reads `note`: the Hud shows its lines.
+func read_note(note: NoteDef) -> void:
+	note_read.emit(note.lines)
+
+
+## The press of the item button (the interactor's gating; no clip, no wait): uses the first held item that has a use.
+func press_item() -> void:
+	var held: Array[StringName] = []
+	for id: StringName in data.items:
+		held.append(id)
+	held.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	for id in held:
+		var item := _item(id)
+		if item != null and item.use != ItemDef.Use.NONE:
+			use_item(id)
+			return
+
+
+## Uses the item `id`; true when it is held. The Rose Bell (`Use.RING_BELL`): its cue plays at him and a rose ring spreads on the ground from
+## his feet, and every squad of the encounters that is awake and within its reach of him and that this item is the weakness of is slowed
+## (once and for good: a later ring only sounds and shows). At most one ring in RING_EVERY play frames; with the item not held, nothing at all.
+func use_item(id: StringName) -> bool:
+	if not data.has_item(id):
+		return false
+	var item := _item(id)
+	if item == null or item.use != ItemDef.Use.RING_BELL:
+		return true
+	if Game.play_frames < _ring_free_at:
+		return true
+	_ring_free_at = Game.play_frames + RING_EVERY
+	Sfx.play(item.cue, player.global_position)
+	var wave := GroundWave.make(RING_RADIUS, RING_SECONDS, Hud.ROSE, RING_WIDTH, RING_FILL)
+	region.add_child(wave)
+	wave.global_position = Vector3(player.global_position.x, GroundWave.LIFT, player.global_position.z)
+	for squad in encounters.squads():
+		if squad.def.weakness == id and squad.awake() and squad.near(player.global_position) and squad.slow():
+			said.emit(squad.def.falter_line)
+	return true
+
+
+func _item(id: StringName) -> ItemDef:
+	if not Registry.ids(&"items").has(String(id)):
+		return null
+	return Registry.fetch(&"items", id) as ItemDef

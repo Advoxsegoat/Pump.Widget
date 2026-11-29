@@ -264,6 +264,10 @@ func test_no_lamp_lifts_the_ground_or_draws_a_hard_circle_on_a_wall() -> void:
 	main.player.set_brain(Brain.new())
 	var lamps := region.find_children("*", "OmniLight3D", true, false)
 	assert_eq(lamps.size(), 18, "18 lamps")
+	# The glints that mark the Bell and the notice breathe between the two pictures this test compares, as any moving particles would: they
+	# are held to the picture's rules by tests/render/test_interest_glint.gd (a lamp's measure is of lamps), so they are hidden here.
+	for glint in main.stretch.find_children("*", "GPUParticles3D", true, false):
+		(glint as GPUParticles3D).visible = false
 	var worst_lift := 0.0
 	var worst_step := 0.0
 	var report := PackedStringArray()

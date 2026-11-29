@@ -182,3 +182,48 @@ func test_the_walk_across_the_stretch_with_the_towns_foes_live_takes_the_fights_
 	assert_true(held["mean"] <= FIGHT_MEAN_MS, "the live walk: a physics step takes %.3f ms in the quietest stretch (%s, budget %.1f ms); %s" % [held["mean"], held["basis"], FIGHT_MEAN_MS, _meter.both()])
 	assert_true(held["p99"] <= FIGHT_P99_MS, "the live walk: the 99th percentile of a physics step is %.3f ms (%s, budget %.1f ms); %s" % [held["p99"], held["basis"], FIGHT_P99_MS, _meter.both()])
 	assert_true(held["max"] <= FIGHT_LONGEST_MS, "the live walk: the longest physics step takes %.3f ms (%s, budget %.1f ms); %s" % [held["max"], held["basis"], FIGHT_LONGEST_MS, _meter.both()])
+
+
+# F3 systems Task 6: the Hand's Pack on him in the Rack Walk (the squad's slots, its looks at the circle and its chain, the three tier II
+# Knuckles' brains, in an alley 5 m wide): held to the fight's bounds, the same as three Knuckles in the yard. Only the Pack stands (the
+# town's other foes would be a cost of their own); he walks short laps in the alley's middle, a tough one, so that they ring him, chase and
+# swing for the minute. A fixed number of frames from the moment all three fight him.
+func test_the_pack_on_him_in_the_rack_walk_takes_the_fights_step() -> void:
+	var main := await _stretch(false)
+	StretchQuiet.only(main, &"hands_pack")
+	main.player.stats.max_hp = 1.0e9
+	main.player.stats.hp = 1.0e9
+	var lap: Array[Vector3] = []
+	for k in 8:
+		for i in 8:
+			lap.append(Vector3(-11.0, 0.0, -22.5) + Vector3(1.4, 0.0, 0.0).rotated(Vector3.UP, TAU * float(i) / 8.0))
+	main.player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(270.0)), lap[0]))
+	main.player.set_brain(RouteBrain.new(lap))
+	var host := main.stretch.encounters
+	var guard := 0
+	while guard < 300 and host.foes(&"hands_pack").size() < 3:
+		await frames(1)
+		guard += 1
+	for foe in host.foes(&"hands_pack"):
+		(foe.brain as EnemyBrain).engage_now()
+	await frames(60)
+	_meter.attach(get_tree())
+	await frames(FIGHT_FRAMES)
+	await get_tree().process_frame
+	_meter.detach()
+	var alive := 0
+	var chains := 0
+	var squad := host.squad(&"hands_pack")
+	if squad != null:
+		chains = squad.chains
+	for foe in host.foes(&"hands_pack"):
+		alive += 0 if foe.dead else 1
+	var held := _meter.held()
+	_report("the Pack in the Rack Walk", held)
+	print("PERF the Pack on him: %s; %d chains; %d alive" % [_meter.both(), chains, alive])
+	assert_eq(alive, 3, "the three were still there at the end")
+	assert_true(chains >= 2, "they chained (%d chains)" % chains)
+	assert_true(held["count"] >= FIGHT_FRAMES, "timed %d physics steps" % held["count"])
+	assert_true(held["mean"] <= FIGHT_MEAN_MS, "the Pack: a physics step takes %.3f ms in the quietest stretch (%s, budget %.1f ms); %s" % [held["mean"], held["basis"], FIGHT_MEAN_MS, _meter.both()])
+	assert_true(held["p99"] <= FIGHT_P99_MS, "the Pack: the 99th percentile of a physics step is %.3f ms (%s, budget %.1f ms); %s" % [held["p99"], held["basis"], FIGHT_P99_MS, _meter.both()])
+	assert_true(held["max"] <= FIGHT_LONGEST_MS, "the Pack: the longest physics step takes %.3f ms (%s, budget %.1f ms): a hitch a player feels; %s" % [held["max"], held["basis"], FIGHT_LONGEST_MS, _meter.both()])

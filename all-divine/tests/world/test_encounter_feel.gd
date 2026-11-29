@@ -19,6 +19,8 @@ const WALKS := [
 	[&"street_pair", "from the north along the Rack Walk", [Vector3(29.5, 0, -22.5), Vector3(-10, 0, -22.5)]],
 	[&"rack_keeper", "from the west along the street", [Vector3(-35, 0, 0), Vector3(8, 0, 0)]],
 	[&"rack_keeper", "from the north down the lane", [Vector3(27.5, 0, -68), Vector3(27.5, 0, -33)]],
+	# Task 6: the Pack, walked at along the Rack Walk from the lane's mouth (it stands in 27 m from the first post and sees him at 12).
+	[&"hands_pack", "from the east along the Rack Walk", [Vector3(29.5, 0, -22.5), Vector3(0, 0, -22.5)]],
 ]
 
 
@@ -395,3 +397,35 @@ func test_a_foe_at_its_post_approached_from_behind_turns_before_it_runs() -> voi
 	var seen: Dictionary = await _engage_run(main, foe, brain, 900)
 	print("FEEL engage (awake at its post): %d frames to contact, worst against %.2f m/s, worst turn %.1f deg/frame, worst step %.3f m, back to the player by %.0f deg" % [seen.frames, seen.against, seen.turn, seen.step, seen.off])
 	_assert_turns_then_runs(seen, "the foe at its post")
+
+
+# The Pack from the loop lane: the way to it from the first shrine. It stands in while he is at the shrine, outside the picture, and
+# nothing of it stands in or out while he walks up the lane toward it.
+func test_the_pack_stands_in_out_of_the_picture_while_he_is_at_the_first_shrine_and_not_again_up_the_loop_lane() -> void:
+	var main: Main = await _game(&"hands_pack", Vector3(-36.1, 0, -3.1))
+	var host := main.stretch.encounters
+	await frames(40)
+	assert_true(host.stands(&"hands_pack"), "it stood in while he stood at the shrine (27 m from its centre)")
+	var enc := Registry.fetch(&"stretch", &"hands_pack") as EncounterDef
+	for placement in enc.placements:
+		assert_true(_gap(main, placement.at) >= MARGIN_PX, "post %s is %.0f px outside the picture from the shrine" % [placement.at, _gap(main, placement.at)])
+	for door in main.stretch.gates:
+		door.open(false)
+	main.player.place(Transform3D(Basis(), Vector3(-32.5, 0, -6.5)))
+	main.camera_rig.snap_now()
+	var walker := Walker.new()
+	var points: Array[Vector3] = [Vector3(-32.5, 0, -14.0), Vector3(-32.5, 0, -6.5)]
+	walker.points = points
+	main.player.set_brain(walker)
+	var changes := 0
+	var was := host.stands(&"hands_pack")
+	var guard := 0
+	while not walker.done() and guard < 2000:
+		await get_tree().physics_frame
+		var now := host.stands(&"hands_pack")
+		changes += 1 if now != was else 0
+		was = now
+		guard += 1
+	assert_true(walker.done(), "he walked up the lane and back (%d frames)" % guard)
+	assert_eq(changes, 0, "and the Pack did not stand in or out on the way")
+

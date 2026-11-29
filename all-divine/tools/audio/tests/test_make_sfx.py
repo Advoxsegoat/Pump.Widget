@@ -33,6 +33,7 @@ NAMES = [
     "evade_whoosh", "perfect_dodge", "knocked_out", "shrine_rest",
     "gate_unlatch",
     "petal_gain", "petal_wilt",
+    "rose_bell",
 ]
 
 
@@ -222,6 +223,17 @@ class MakeSfx(unittest.TestCase):
         done = subprocess.run([sys.executable, "-I", str(TOOL / "make_sfx.py"), "--bogus"], capture_output=True, text=True)
         self.assertEqual(done.returncode, 2)
 
+
+    def test_the_rose_bell_is_a_clear_bell_with_a_long_soft_tail_at_minus_twelve(self):
+        rate, _, _, samples = read(self.files["rose_bell"])
+        seconds = len(samples) / rate
+        self.assertAlmostEqual(seconds, 1.2, delta=0.02, msg="1.2 s")
+        self.assertAlmostEqual(peak_db(samples), -12.0, delta=0.2)
+        quarter = len(samples) // 4
+        head, tail = samples[:quarter], samples[3 * quarter:]
+        self.assertGreater(rms(tail), 0.0008, "a long tail: it is still sounding in its last quarter")
+        self.assertLess(rms(tail), 0.2 * rms(head), "and a soft one: far below the strike")
+        self.assertGreater(crossings_per_second(samples), 700.0, "clear: its pitch is high enough to ring (a bell, not a thud)")
 
     def test_the_gate_unlatch_is_half_a_second_of_a_clunk_and_a_slide_at_minus_fourteen(self):
         # Task 5: the latch of a gate lifted, heard once per gate: a dry knock at the start (its loudest point within 30 ms), then a quieter slide.
