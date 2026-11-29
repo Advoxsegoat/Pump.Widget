@@ -230,6 +230,17 @@ reads the code again and will find afresh whatever those lists held. F0's record
   lower share.
 - Merged Nov 29: lane bot's head (5af933f, cloud run 732); `tools/test.sh` 2367 passed, 1 failed on 6d647d2 (a thread-time case the
   commit after gives best of three); every rendered test 171 passed.
+- The owner answered on Nov 29 ("yes ,not while foes are near . use rose bush for look one ( give it a swaying i the wind effect)  and the shrine look for after bosses - pale gold for 3 / yes for 4 / refine combat for more luxurious looking fighting"): a shrine refuses a rest
+  while foes are near; the rose bush look with a sway in the wind; "the shrine look for after bosses"; the Bell's ring pale gold;
+  the doubled beat is the "slowed" meant; and the combat is to be refined to look more luxurious.
+- Ruling (the builder's reading): "the shrine look for after bosses" means the stone shrine as it is now is the look of a rest
+  place that stands after a boss has fallen; the stretch's two rest places become rose bushes (the first of the three sheets). A
+  stone shrine appears in the Collector's yard when he falls (Task 7). Cost if wrong: looks are data; one rest place more or less.
+- Ruling: "near" for the refused rest is a foe awake within 12 m, the save's safe-ground rule. Cost if wrong: one number.
+- Ruling: **the Collector is optional and keeps the Tanneries yard** (the 25 x 20 m room at the lane's north end): asleep in its
+  north part, seen from the mouth, his arena the yard, no gate barring anything, the toll board left unplaced for F5. It was put to
+  the owner as what would be built unless the owner said otherwise; the answers of Nov 29 did not object. Cost if wrong: three data
+  lines (his post, the arena, the board's place).
 
 ### The texture pass (the owner's choices 1.A and 2.A of Nov 16)
 
