@@ -441,3 +441,83 @@ func test_a_press_mid_palm_in_a_fight_with_the_pack_slows_it_on_that_frame() -> 
 	assert_eq(slowed_at, [at], "and the Pack is slowed on that frame")
 	assert_true(squad.is_slowed(), "(Squad.is_slowed())")
 	assert_true(main.stretch.flag(&"pack_slowed"), "and the flag is set")
+
+
+# --- 6. a ring inside a true parry ---
+
+# The parrying player (ParryBot) against the engaged Pack with the Bell held, on the game's own scene, for 600 frames. With `press`, the item
+# is pressed on the first frame that his `parry` move runs (a blow of the Pack parried by it) plus `after` frames; the press is made at the end of the
+# frame before, as a replayer gives it. {tape, outcomes: [[tape n, outcome]], press_at, slowed_at, hp_before, squad}.
+func _parry_fight(press: bool, after := 3) -> Dictionary:
+	var main := await _game(Vector3(-11.0, 0.0, -22.5), false)
+	StretchQuiet.only(main, &"hands_pack")
+	main.player.set_brain(ParryBot.new())
+	main.player.place(Transform3D(Basis(Vector3.UP, deg_to_rad(270.0)), Vector3(-11.0, 0.0, -22.5)))
+	await frames(30)
+	var host := main.stretch.encounters
+	var squad := host.squad(&"hands_pack")
+	for m in host.foes(&"hands_pack"):
+		(m.brain as EnemyBrain).engage_now()
+	var tape := _tape(main)
+	var outcomes: Array = []
+	main.player.got_hit.connect(func(result: HitResult, _event: HitEvent) -> void: outcomes.append([tape.n + 1, HitResult.Outcome.keys()[result.outcome]]))
+	var slowed_at := []
+	squad.slowed.connect(func() -> void: slowed_at.append(tape.n + 1))
+	var presser := _presser(main, {})
+	var started := [-1]
+	var hp_at := [0.0]
+	if press:
+		presser.when.append([func() -> bool:
+			var last: Dictionary = tape.rows[tape.rows.size() - 1]
+			if last.move == &"parry":
+				if started[0] < 0:
+					started[0] = tape.n
+					hp_at[0] = main.player.stats.hp
+				return tape.n >= started[0] + after
+			return false, &"item"])
+	await _until(tape, 600)
+	return {main = main, tape = tape, outcomes = outcomes, slowed_at = slowed_at, squad = squad, parry_from = started[0], hp = hp_at[0]}
+
+
+# The first run of frames of the tape whose move is `parry`: [first n, length], [-1, 0] for none.
+func _first_parry(tape: Tape) -> Array:
+	var first := -1
+	var length := 0
+	for r: Dictionary in tape.rows:
+		if r.move == &"parry":
+			if first < 0:
+				first = r.n
+			length += 1
+		elif first >= 0:
+			break
+	return [first, length]
+
+
+func test_a_ring_inside_a_true_parry_sounds_and_slows_on_its_frame_and_the_parry_plays_on() -> void:
+	var plain := await _parry_fight(false)
+	var base := _first_parry(plain.tape)
+	var plain_outcomes: Array = plain.outcomes
+	var plain_hp: float = plain.main.player.stats.hp
+	plain.main.queue_free()
+	await frames(2)
+	assert_true(base[0] > 0, "(the parrying player parries a blow of the Pack: his parry runs from frame %d, %d frames long)" % [base[0], base[1]])
+	var rung := await _parry_fight(true, 3)
+	var tape: Tape = rung.tape
+	var rows := tape.rung_rows().map(func(r: Dictionary) -> int: return r.n)
+	assert_eq(rows.size(), 1, "one ring in the fight")
+	var at: int = rows[0] if rows.size() > 0 else -1
+	var parry := _first_parry(tape)
+	print("ring in a parry: his parry runs from frame %d for %d frames (%d without a press), the ring on frame %d, slowed at %s" % [parry[0], parry[1], base[1], at, rung.slowed_at])
+	assert_true(at > 0 and tape.row(at).move == &"parry", "the ring sounds on a frame his parry is running (frame %d, move %s)" % [at, tape.row(at).move if at > 0 else "-"])
+	assert_eq(rung.slowed_at, [at], "the Pack is slowed on the ring's frame")
+	assert_true(rung.squad.is_slowed(), "(Squad.is_slowed())")
+	assert_eq(parry, base, "his parry starts on the same frame and is as long as in the same fight with no press")
+	assert_eq(rung.outcomes.filter(func(o: Array) -> bool: return o[0] <= parry[0] + parry[1]), plain_outcomes.filter(func(o: Array) -> bool: return o[0] <= base[0] + base[1]), "the blows up to the end of the parry are the same, and that one is parried")
+	assert_true(plain_outcomes.size() > 0 and plain_outcomes[0][1] == "PARRIED", "(the first blow is parried: %s)" % [plain_outcomes.slice(0, 2)])
+	var lost := false
+	for o: Array in rung.outcomes:
+		if o[0] <= parry[0] + parry[1] and o[1] != "PARRIED":
+			lost = true
+	assert_false(lost, "no blow before the end of the parry lands on him")
+	rung.main.queue_free()
+	await frames(2)
