@@ -123,6 +123,9 @@ func test_nothing_low_hides_a_fighter_against_it() -> void:
 	_main = track((load(MAIN) as PackedScene).instantiate()) as Main
 	await frames(5)
 	_main.enter_stretch()
+	# The town's foes stand at their posts in a game as it is met; this measures what the place hides of a body, and a street pair in the
+	# shot (or at him) is counted as him hidden (the open street read 58.1 % with them in it).
+	StretchQuiet.empty(_main)
 	_main.player.set_brain(Brain.new())
 	await frames(5)
 	var open := await _measure(-10.0, 0.0)

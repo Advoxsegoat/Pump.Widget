@@ -285,6 +285,7 @@ func test_every_cue_reads_on_every_ground() -> void:
 	var main := track((load(MAIN) as PackedScene).instantiate()) as Main
 	await frames(3)
 	main.enter_stretch()
+	StretchQuiet.empty(main)
 	await frames(3)
 	var foe := (load("res://actors/actor.tscn") as PackedScene).instantiate() as Actor
 	foe.def = load(FOE) as ActorDef

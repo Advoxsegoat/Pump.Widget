@@ -379,6 +379,7 @@ func stretch(positions: Array, out_text: String, out_sheet: String, options: Dic
 	var main := t.track((load(MAIN) as PackedScene).instantiate()) as Main
 	await t.frames(5)
 	main.enter_stretch()
+	StretchQuiet.empty(main)
 	if options.get("open_gates", false):
 		for door: GateDoor in main.stretch.gates:  # Task 5: every gate open (the boards gone), as after the shortcut and the toll are won
 			door.open(false)
