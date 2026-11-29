@@ -38,6 +38,8 @@ const LOOK_EVERY := 10
 const MOVED_FOR_LOOK := 0.25
 ## Two members' spots are at least this many degrees apart.
 const MIN_SEPARATION_DEG := 35.0
+## The alley round: a spot is first looked for at least this far (degrees) from the others given (three stand 120 apart, two 120 the short way).
+const SPREAD_SEPARATION_DEG := 100.0
 ## A spot a member was held up on the way to is not given to it again for this many play frames (within BAN_DEG of it).
 const BAN_FRAMES := 120
 const BAN_DEG := 15.0
@@ -150,9 +152,13 @@ func chain_running() -> bool:
 	return _chain_end >= 0
 
 
-## The angle (a world yaw) `member`'s brain has been given, NAN for none.
+## The angle (a world yaw, brought into 0..TAU) `member`'s brain has been given, NAN for none.
 func slot_of(member: Actor) -> float:
-	return _given.get(member.get_instance_id(), NAN)
+	var angle: float = _given.get(member.get_instance_id(), NAN)
+	if is_nan(angle):
+		return NAN
+	var turned := fposmod(angle, TAU)  # (the brain takes the angle as it is given: sin and cos do not care)
+	return 0.0 if turned >= TAU else turned
 
 
 ## The squad's part of the stretch's hash: whether a chain runs, and the gap in force.
@@ -374,17 +380,26 @@ func _spot(member: Actor, ideal: float, cells: PackedByteArray, taken: Array[flo
 			var angle := _cell_angle(c)
 			tries.append([absf(wrapf(angle - ideal, -PI, PI)), angle])
 	tries.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	var probes := 0
-	for each: Array in tries:
-		var angle: float = each[1]
-		if not _apart(angle, taken) or _is_banned(id, angle):
-			continue
-		probes += 1
-		if brain.slot_stands(angle, GIVE_ROOM):
-			_way[id] = _route(here, _cell_of(angle), 0)[0]
-			return angle
-		if probes >= 6:
-			break
+	# With the alley round the first pass asks for the spread a formation of this size has (SPREAD_SEPARATION_DEG): a slot that falls on a
+	# stretch no body stands at is given to the nearest standing cell, and that is often one beside the spot already given (two left: 45 and
+	# 130 degrees, one side of him); a second pass takes what MIN_SEPARATION_DEG allows when no cell is as far from the others as that.
+	var apart_by: Array[float] = [MIN_SEPARATION_DEG]
+	if def.pass_range > 0.0:
+		apart_by.push_front(SPREAD_SEPARATION_DEG)
+	for need in apart_by:
+		var probes := 0
+		for each: Array in tries:
+			var angle: float = each[1]
+			if not _apart(angle, taken, need) or _is_banned(id, angle):
+				continue
+			if def.pass_range > 0.0 and _stand[_cell_of(angle)] == 0:
+				continue  # a cell that is only passed holds no spot, and asking about it must not use up the probes the standing cells beyond it need
+			probes += 1
+			if brain.slot_stands(angle, GIVE_ROOM):
+				_way[id] = _route(here, _cell_of(angle), 0)[0]
+				return angle
+			if probes >= 6:
+				break
 	return NAN
 
 
@@ -571,10 +586,10 @@ static func _bearing(actor: Actor, there: Vector2) -> float:
 	return atan2(actor.global_position.x - there.x, actor.global_position.z - there.y)
 
 
-# Whether `angle` is at least MIN_SEPARATION_DEG from every spot already given.
-static func _apart(angle: float, taken: Array[float]) -> bool:
+# Whether `angle` is at least `degrees` from every spot already given.
+static func _apart(angle: float, taken: Array[float], degrees := MIN_SEPARATION_DEG) -> bool:
 	for other in taken:
-		if absf(wrapf(angle - other, -PI, PI)) < deg_to_rad(MIN_SEPARATION_DEG):
+		if absf(wrapf(angle - other, -PI, PI)) < deg_to_rad(degrees):
 			return false
 	return true
 

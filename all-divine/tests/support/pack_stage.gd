@@ -56,7 +56,7 @@ static func yard(tc: TestCase, seed_number: int, player_brain: Brain, options :=
 
 ## The Rack Walk of the real stretch with the Pack standing in from its encounter (the only one that stands: the others are left out of a
 ## copy of the def), Abarax driven by `player_brain` at `at` facing `facing_deg` (a tough one unless `options.tough` is false), a started
-## run over `options.data` or a new game, writing to `options.store` (none: it writes nothing): {region, player, run, host, members, squad}. The Pack is at its posts, asleep to him
+## run over `options.data` or a new game, writing to `options.store` (none: it writes nothing; with `options.ordinary` the three are ordinary Knuckles with no squad, `squad` null): {region, player, run, host, members, squad}. The Pack is at its posts, asleep to him
 ## until it sees or hears him.
 static func rack_walk(tc: TestCase, seed_number: int, player_brain: Brain, at: Vector3, facing_deg := 90.0, options := {}) -> Dictionary:
 	Game.reset()
@@ -76,6 +76,8 @@ static func rack_walk(tc: TestCase, seed_number: int, player_brain: Brain, at: V
 	var pack: Array[EncounterDef] = []
 	for enc in stretch.encounters:
 		if enc.id == SQUAD:
+			if options.get("ordinary", false):
+				enc = _ordinary(enc)
 			pack.append(enc)
 	stretch.encounters = pack
 	var data: SaveData = options.get("data", SaveData.new_game())
@@ -84,6 +86,19 @@ static func rack_walk(tc: TestCase, seed_number: int, player_brain: Brain, at: V
 	await tc.frames(2)
 	var host := run.encounters
 	return {region = region, player = player, run = run, host = host, members = host.foes(SQUAD), squad = host.squad(SQUAD)}
+
+
+## A copy of the Pack's encounter whose three are ordinary tier II Knuckles: the plain brain, no squad (`options.ordinary` of `rack_walk`).
+static func _ordinary(enc: EncounterDef) -> EncounterDef:
+	var copy := enc.duplicate() as EncounterDef
+	copy.squad = null
+	var placements: Array[Placement] = []
+	for each in enc.placements:
+		var plain := each.duplicate() as Placement
+		plain.brain = load(PLAIN_BRAIN) as BrainDef
+		placements.append(plain)
+	copy.placements = placements
+	return copy
 
 
 ## Three tier II Knuckles of `brain_path` (the pack's) in the yard `arena`, named and seeded as the stretch's are, at the yard's arc of posts
