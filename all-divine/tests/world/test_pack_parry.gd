@@ -18,17 +18,12 @@ const LIMIT := 1200
 const OUT := "out/pack_parry.txt"  # under the project folder; not a res:// literal: a fresh checkout has no such file
 
 var _lines := PackedStringArray()
-var _kept_range := 0.0
-var _kept := false
-## The Pack's `pass_range` on the Rack Walk in this test: the alley round (the Pack surrounds him there, blows come from both sides). Set here, so
-## that the sweep is the surround whatever the data says; the data's value comes back after each test.
-const WALK_PASS_RANGE := 1.4
+## The Pack's data says `pass_range` 1.4: the alley round (the Pack surrounds him on the Rack Walk, blows come from both sides). The Rack Walk
+## sweeps play the Pack's data as it is, and one test holds the value (a data line set to 0 turns the surround off and goes red here).
+const DATA_PASS_RANGE := 1.4
 
 
 func after_each() -> void:
-	if _kept:
-		(Registry.fetch(&"squads", &"hands_pack") as SquadDef).pass_range = _kept_range
-		_kept = false
 	InputFeed.release()
 	Game.reset()
 	StretchRun.start_seed(0)
@@ -49,12 +44,13 @@ func _through(run: Dictionary, bot: ParryBot) -> Dictionary:
 	var outcomes := PackedStringArray()
 	player.got_hit.connect(func(result: HitResult, _event: HitEvent) -> void: outcomes.append(HitResult.Outcome.keys()[result.outcome]))
 	var thrown := {}
-	var sides := {north = 0, south = 0}
+	var sides := {north = 0, south = 0, east = 0, west = 0}
 	for m in members:
 		m.runner.move_started.connect(func(move: MoveData) -> void:
 			if move.kind == MoveData.Kind.ATTACK:
 				thrown[m.name] = true
-				sides["north" if m.global_position.z < player.global_position.z else "south"] += 1)
+				sides["north" if m.global_position.z < player.global_position.z else "south"] += 1
+				sides["east" if m.global_position.x > player.global_position.x else "west"] += 1)
 	var frames_played := 0
 	var before := player.stats.hp
 	for f in LIMIT:
@@ -75,6 +71,8 @@ func _sweep(label: String, stage: Callable, slowed: bool, both_sides := false) -
 	var guarded := 0
 	var north := 0
 	var south := 0
+	var east := 0
+	var west := 0
 	for s in SEEDS:
 		var bot := ParryBot.new()
 		var run: Dictionary = await stage.call(s, bot)
@@ -90,6 +88,8 @@ func _sweep(label: String, stage: Callable, slowed: bool, both_sides := false) -
 		guarded += result.guarded
 		north += result.sides.north
 		south += result.sides.south
+		east += result.sides.east
+		west += result.sides.west
 		if run.has("arena"):
 			await PackStage.free_yard(self, run)
 		else:
@@ -97,10 +97,11 @@ func _sweep(label: String, stage: Callable, slowed: bool, both_sides := false) -
 			await frames(2)
 			Game.reset()
 			Game.change(Game.State.PLAY)
-	_lines.append("%s: %d of %d seeds through the first chain unhit (%d blows parried, %d guarded; blows thrown from the north side of him %d, from the south %d)" % [label, through, SEEDS.size(), parried, guarded, north, south])
+	_lines.append("%s: %d of %d seeds through the first chain unhit (%d blows parried, %d guarded; blows thrown from the north side of him %d, from the south %d, from the east %d, from the west %d)" % [label, through, SEEDS.size(), parried, guarded, north, south, east, west])
 	print("PACK parry ", _lines[-1])
 	if both_sides:
 		assert_true(north > 0 and south > 0, "%s: blows came from both sides of him (north %d, south %d)" % [label, north, south])
+		assert_true(east > 0 and west > 0, "%s: and from both ends of the alley, not one column (east %d, west %d)" % [label, east, west])
 	_write()
 	assert_true(through >= AT_LEAST, "%s: at least %d of %d seeds through the first chain unhit (%d); %s" % [label, AT_LEAST, SEEDS.size(), through, "; ".join(_lines.slice(-6))])
 
@@ -111,12 +112,11 @@ func _yard(s: int, bot: ParryBot) -> Dictionary:
 
 # On the Rack Walk he stands in the middle of the alley a few metres from where the Pack's first foe is posted, facing it.
 func _walk(s: int, bot: ParryBot) -> Dictionary:
-	var def := Registry.fetch(&"squads", &"hands_pack") as SquadDef
-	if not _kept:
-		_kept = true
-		_kept_range = def.pass_range
-	def.pass_range = WALK_PASS_RANGE
 	return await PackStage.rack_walk(self, s, bot, Vector3(-11.0, 0, -22.5), 270.0, {tough = false})
+
+
+func test_the_packs_data_has_the_alley_round_on() -> void:
+	assert_eq((Registry.fetch(&"squads", &"hands_pack") as SquadDef).pass_range, DATA_PASS_RANGE, "the Hand's Pack has pass_range %.1f in its data (the Rack Walk sweeps play it as it is)" % DATA_PASS_RANGE)
 
 
 func test_a_player_who_parries_every_blow_is_through_the_first_chain_unhit_in_the_yard() -> void:
