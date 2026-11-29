@@ -17,6 +17,10 @@ extends TestCase
 ##   notice.png        the notice at the Rack Walk's entrance with its glint
 ##   ring_strip.png    a ring in the middle of a fight: the rose ring on the ground, the bursts, the stagger (a frame every 5 frames)
 ##   ring_return.png   the same fight after the ring: they hold back, then come back as the Pack (a frame every 16 frames)
+##
+## The fix round (F1): the ring is taken in the middle of a move:
+##   ring_mid_palm.png he palms every 25 frames against the Pack and presses the item button six frames into a palm: the rose ring spreads
+##                     while his palm goes on (a frame every 4 frames)
 
 const MAIN := "res://main/main.tscn"
 const OUT := "out/story"
@@ -227,3 +231,30 @@ func test_a_ring_in_the_middle_of_a_fight() -> void:
 		worst = maxf(worst, Vector2(members[i].global_position.x - before[i].x, members[i].global_position.z - before[i].z).length())
 	print("PACK ring strip: the furthest a member stood from where it was at the ring after about 50 frames: %.2f m" % worst)
 	_save("ring_return", await _tiles(12, 16, CLOSE, true), 4, 2.0)
+
+
+# The fix round, F1: the ring pressed in the middle of a palm. He palms every 25 frames; the item button goes down 6 frames into one.
+func test_a_ring_in_the_middle_of_a_palm_string() -> void:
+	await _game_with_bell(Vector3(-11.0, 0, -22.5), 270.0)
+	for m in _pack():
+		(m.brain as EnemyBrain).engage_now()
+	var steps: Array = []
+	for k in 6:
+		steps.append_array([{"frames": 24}, {"frames": 1, "press": [&"palm"]}])
+	steps.append_array([{"frames": 24}, {"frames": 1, "press": [&"palm"]}, {"frames": 6}, {"frames": 1, "press": [&"item"]}])
+	for k in 4:
+		steps.append_array([{"frames": 24}, {"frames": 1, "press": [&"palm"]}])
+	var squad := main.stretch.encounters.squad(&"hands_pack")
+	assert_false(squad.is_slowed(), "(the Pack is not slowed yet)")
+	var rung_in := []
+	var watch := func() -> void:
+		var move := main.player.runner.current
+		rung_in.append(String(move.id) if move != null else "")
+	main.stretch.said.connect(func(_t: String) -> void: watch.call())  # said on the ring that slows the Pack
+	var hands := track(ScriptedHands.new(steps))
+	await frames(24 + 25 * 6 - 25 + 24 + 1 + 4)  # a few frames into the palm that carries the ring
+	_save("ring_mid_palm", await _tiles(12, 4, CLOSE, true), 4, 2.0)
+	hands.queue_free()
+	assert_true(squad.is_slowed(), "the ring slowed the Pack")
+	assert_eq(rung_in.size(), 1, "and said so once")
+	assert_true(rung_in.size() == 1 and rung_in[0] != "" and not rung_in[0].begins_with("flinch") and not rung_in[0].begins_with("stagger"), "the ring was taken in the middle of a move of his own (%s)" % [rung_in])

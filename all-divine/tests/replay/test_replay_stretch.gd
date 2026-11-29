@@ -126,6 +126,24 @@ class Stager extends Node:
 				(step[1] as Callable).call()
 
 
+## Writes down the frames the ring was taken on and whether he was in a move of his own then (the ring is taken in the middle of a move,
+## and a recorded one replays as recorded).
+class RingWatch extends Node:
+	var main: Main
+	var rings: Array = []  # [play frame, the id of the move he was in]
+	var _free_at := 0
+
+	func _init() -> void:
+		process_physics_priority = 20
+
+	func _physics_process(_delta: float) -> void:
+		var at: int = main.stretch._ring_free_at
+		if at != _free_at:
+			_free_at = at
+			var move := main.player.runner.current
+			rings.append([Game.play_frames, move.id if move != null else &""])
+
+
 func _stage(main: Main) -> Stager:
 	var stager := Stager.new()
 	stager.main = main
@@ -138,7 +156,7 @@ func _stage(main: Main) -> Stager:
 	return stager
 
 
-# The hands of the session: fight the Pack with palms, take the Bell, come back to the Pack and ring.
+# The hands of the session: fight the Pack with palms, take the Bell, come back to the Pack and ring it in the middle of a palm.
 func _bell_hands() -> Array:
 	return [
 		{"frames": 100}, {"frames": 1, "press": [&"palm"]}, {"frames": 29}, {"frames": 1, "press": [&"palm"]}, {"frames": 29},
@@ -146,7 +164,7 @@ func _bell_hands() -> Array:
 		{"frames": 35}, {"frames": 1, "press": [&"interact"]},
 		{"frames": 24},
 		{"frames": 260},
-		{"frames": 1, "press": [&"item"]},
+		{"frames": 1, "press": [&"palm"]}, {"frames": 6}, {"frames": 1, "press": [&"item"]},  # the ring in the middle of a palm
 		{"frames": 30}, {"frames": 1, "press": [&"palm"]}, {"frames": 40}, {"frames": 1, "press": [&"palm"]}, {"frames": 150},
 	]
 
@@ -175,12 +193,17 @@ func test_a_session_that_fights_the_pack_takes_the_bell_and_rings_it_replays_as_
 	recorded.start_recording(FILE)
 	var stager := _stage(recorded)
 	recorded.add_child(stager)
+	var watch := RingWatch.new()
+	watch.main = recorded
+	recorded.add_child(watch)
 	var hands := track(ScriptedHands.new(_bell_hands()))
 	await frames(800)
 	hands.queue_free()
 	assert_eq(recorded.save_recording(), OK)
 	assert_true(recorded.stretch.data.has_item(&"rose_bell"), "(the session took the Bell)")
 	assert_true(recorded.stretch.flag(&"pack_slowed"), "(and rang it with the Pack awake and near: it slowed the Pack)")
+	assert_eq(watch.rings.size(), 1, "(one ring)")
+	assert_true(watch.rings.size() == 1 and watch.rings[0][1] != &"" and not str(watch.rings[0][1]).begins_with("flinch") and not str(watch.rings[0][1]).begins_with("stagger"), "(in the middle of a move of his own: %s)" % [watch.rings])
 	var rec := ResourceLoader.load(FILE, "", ResourceLoader.CACHE_MODE_IGNORE) as InputRecording
 	assert_true(rec != null, "the recording was saved")
 	recorded.queue_free()
