@@ -35,6 +35,16 @@ var _bearing := {}
 var _dir := {}
 
 const STOOD_FOR := 60
+## A member GETS NOWHERE (see `nowhere_most`) when it is not busy, does not stand at its spot, had its stick pushed on at least NOWHERE_PUSHED of the last
+## NOWHERE_SPAN frames and is within NOWHERE_WITHIN metres of where it was NOWHERE_SPAN frames before: a body that shakes to and fro on a wall (`press`
+## wants it to be still, and does not read that).
+const NOWHERE_SPAN := 45
+const NOWHERE_PUSHED := 40
+const NOWHERE_WITHIN := 0.4
+var nowhere_run := {}
+var nowhere_most := {}  # name -> the longest run of frames of getting nowhere
+var _trail := {}  # name -> Array of the last NOWHERE_SPAN + 1 places (Vector2)
+var _pushes := {}  # name -> Array of the last NOWHERE_SPAN frames' flags (1 pushed, 0 not)
 
 
 func _init(world: Dictionary) -> void:
@@ -52,6 +62,10 @@ func _init(world: Dictionary) -> void:
 		spotless_most[n] = 0
 		spotless_total[n] = 0
 		stood_run[n] = 0
+		nowhere_run[n] = 0
+		nowhere_most[n] = 0
+		_trail[n] = []
+		_pushes[n] = []
 		ring_off_most[n] = 0.0
 		_bearing[n] = NAN
 		_dir[n] = 0
@@ -95,6 +109,22 @@ func sample() -> void:
 			press_run[n] = 0
 		press_most[n] = maxi(press_most[n], press_run[n])
 		walked[n] += moved
+		var trail: Array = _trail[n]
+		var flags: Array = _pushes[n]
+		trail.append(Vector2(now.x, now.z))
+		flags.append(1 if pushed else 0)
+		if trail.size() > NOWHERE_SPAN + 1:
+			trail.pop_front()
+		if flags.size() > NOWHERE_SPAN:
+			flags.pop_front()
+		var nowhere := false
+		if trail.size() == NOWHERE_SPAN + 1 and not busy and not standing(m):
+			var count := 0
+			for flag: int in flags:
+				count += flag
+			nowhere = count >= NOWHERE_PUSHED and (trail[NOWHERE_SPAN] as Vector2).distance_to(trail[0]) <= NOWHERE_WITHIN
+		nowhere_run[n] = nowhere_run[n] + 1 if nowhere else 0
+		nowhere_most[n] = maxi(nowhere_most[n], nowhere_run[n])
 		var dp := flat(now, player.global_position).length()
 		nearest = minf(nearest, dp)
 		var fighter := (brain.mode == EnemyBrain.Mode.ENGAGED or brain.mode == EnemyBrain.Mode.ATTACKING) and not brain.asleep

@@ -195,7 +195,10 @@ const FLANK_ARRIVE := 0.3
 const FLANK_LEAVE := 0.8
 const FLANK_JOG := 3.0
 const FLANK_EASE := 1.5
-## With `flank_by_sight`, a member goes to its spot only within this many metres of its target: further off it comes as an ordinary foe does.
+## With `flank_by_sight`, a member goes to its spot only within this many metres of its target and only where a body can walk straight to the spot
+## (`_can_walk_to_spot`): else it comes as an ordinary foe does. (The flank walk bends round him by the shorter way round the ring, which, for a member
+## that has a wall between it and the ring, points through the wall: at the alley's south wall, 6 m from him, it flicked between the two walks every
+## frame for three and a half seconds.)
 const FLANK_REACH := 6.0
 ## With `flank_by_sight`: it stops within FLANK_ARRIVE_NEAR metres of its spot and FLANK_RADIAL_ARRIVE of the ring's range, and sets off again
 ## once it is more than FLANK_RADIAL_LEAVE off the ring.
@@ -581,7 +584,7 @@ func _space(actor: Actor, intent: Intent, delta: float) -> void:
 	var distance := to.length()
 	if distance < 1e-4:
 		return
-	if not is_nan(flank_angle) and not (flank_by_sight and distance > FLANK_REACH):
+	if not is_nan(flank_angle) and not (flank_by_sight and (distance > FLANK_REACH or not _can_walk_to_spot(actor, to))):
 		_flank(actor, intent, delta, to, distance)
 		return
 	var toward := to / distance
@@ -611,6 +614,14 @@ func _space(actor: Actor, intent: Intent, delta: float) -> void:
 	_head(intent, toward if distance > def.preferred_range else -toward, error - SETTLE_WITHIN)
 	if _watch_blocked(actor, intent, delta):
 		_reangle()
+
+
+# Whether a body can walk straight from where it is to its flank spot (the line is clear of walls for a body's width, as a way in to him is). Where it
+# cannot, the flank walk's way round (the ring's tangent, which has no wall between the member and the ring in mind) is not a way it can go.
+func _can_walk_to_spot(actor: Actor, to: Vector2) -> bool:
+	var here := Vector2(actor.global_position.x, actor.global_position.z)
+	var spot := here + to + Vector2(sin(flank_angle), cos(flank_angle)) * def.preferred_range
+	return _walkable(actor.get_world_3d().direct_space_state, here, spot, actor.global_position.y, [actor.get_rid(), target.get_rid()], ROUND_BODY)
 
 
 # Goes to its flank spot, the point of the circle round the target at preferred_range that `flank_angle` names, and stands there: the stick
