@@ -93,6 +93,7 @@ var _ranges := 0  # how many nearer ranges there are (the bits of a full mask)
 var _ring := 0.0  # the ring's range, as the last look found it
 var _cells := PackedByteArray()  # per cell: 1 if a body stands or can pass, as the last look found
 var _reorder_at := 0
+var _reforming := false  # the formation is being made or made again (a kill, a fall, a member back): the ones that are left are placed afresh
 var _cut_cell := -1  # the middle cell of the stretch the open arc is cut at, -1 for none
 var _open_ideal := false  # the slots are spread over the open arc of the circle (a wall is near him), not by the base line
 var _way := {}  # instance id -> 1 or -1: the way round the circle (the angle rising or falling) it was given, 0 for the shorter
@@ -224,8 +225,10 @@ func _physics_process(_delta: float) -> void:
 			_end_chain()
 		_target = target
 		_fighter_ids = ids
+		_reforming = true
 		_reform()
 		_look(true)
+		_reforming = false
 	else:
 		_hear_blocks()
 		_reorder_along_the_arc()
@@ -278,7 +281,7 @@ func _reorder_along_the_arc() -> void:
 	else:
 		var order_before := _order.duplicate()
 		var base_before := _base
-		_reform()  # (the ring about the base line, the members in the order they stand now)
+		_reform(true)  # (the ring about the base line, the members in the order they stand now, but two that are on their way do not swap)
 		if _order == order_before:
 			_ideal = before  # the same order: the places stay where they were (a base line that drifts as they come in moves no one)
 			_base = base_before
@@ -313,8 +316,10 @@ func _apply_route(member: Actor) -> void:
 
 # --- the formation ---
 
-# The slot angles: the base line, the members in the order they stand round it, and an even spread.
-func _reform() -> void:
+# The slot angles: the base line, the members in the order they stand round it, and an even spread. With `sticky` (looked at again while the
+# members still come in) the order they had is kept: a member goes ahead of another only when it is more than DEAD_BAND_DEG ahead, and two that
+# are on their way to their places do not swap (`_sticky_order`).
+func _reform(sticky := false) -> void:
 	var there := Vector2(_target.global_position.x, _target.global_position.z)
 	var centre := Vector2.ZERO
 	for member in _fighters:
@@ -325,11 +330,15 @@ func _reform() -> void:
 		_base = atan2(off.x, off.y)
 	elif is_nan(_base):
 		_base = _bearing(_fighters[0], there)
-	var sorted := _fighters.duplicate()
-	sorted.sort_custom(func(a: Actor, b: Actor) -> bool:
-		var da := wrapf(_bearing(a, there) - _base, -PI, PI)
-		var db := wrapf(_bearing(b, there) - _base, -PI, PI)
-		return da < db if not is_equal_approx(da, db) else String(a.name) < String(b.name))
+	var sorted: Array[Actor] = []
+	if sticky:
+		sorted = _sticky_order(_base - PI, there)  # (the same order as sorting by the angle from the base line, in -PI to PI)
+	else:
+		sorted.assign(_fighters)
+		sorted.sort_custom(func(a: Actor, b: Actor) -> bool:
+			var da := wrapf(_bearing(a, there) - _base, -PI, PI)
+			var db := wrapf(_bearing(b, there) - _base, -PI, PI)
+			return da < db if not is_equal_approx(da, db) else String(a.name) < String(b.name))
 	var n := sorted.size()
 	var spread := deg_to_rad(def.flank_spread_deg)
 	_ideal.clear()
@@ -498,12 +507,20 @@ func _sticky_order(lo: float, there: Vector2) -> Array[Actor]:
 	var margin := deg_to_rad(DEAD_BAND_DEG)
 	for i in range(1, list.size()):
 		var j := i
-		while j > 0 and fposmod(_bearing(list[j], there) - lo, TAU) < fposmod(_bearing(list[j - 1], there) - lo, TAU) - margin:
+		while j > 0 and fposmod(_bearing(list[j], there) - lo, TAU) < fposmod(_bearing(list[j - 1], there) - lo, TAU) - margin \
+				and not (not _reforming and _on_its_way(list[j], there) and _on_its_way(list[j - 1], there)):
 			var swap: Actor = list[j]
 			list[j] = list[j - 1]
 			list[j - 1] = swap
 			j -= 1
 	return list
+
+
+# Whether `member` holds a place and is within sight of it (within EnemyBrain.FLANK_REACH of him): two such members do not change places while they
+# come in (not when the formation is made again, a kill or a fall, which places the ones that are left afresh). They are walking to the places they were given, and a swap sends each across the other's way to the other's place, which puts their bearings the other
+# way round again, and the next look swaps them back (the lane's far end: four swaps in 300 frames while he stood still).
+func _on_its_way(member: Actor, there: Vector2) -> bool:
+	return not is_nan(_given.get(member.get_instance_id(), NAN)) and Vector2(member.global_position.x - there.x, member.global_position.z - there.y).length() <= EnemyBrain.FLANK_REACH
 
 
 # The cells that can be reached from `from` through cells that stand or can be passed, either way round (`from` itself is where the body
