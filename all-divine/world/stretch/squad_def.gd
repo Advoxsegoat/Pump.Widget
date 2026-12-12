@@ -16,6 +16,9 @@ extends Resource
 @export var weakness: StringName
 @export var slowed_flag: StringName
 @export var falter_frames := 90
+## The nearest (metres) to the target a member may be sent to get round it where the circle is shut by a wall: 0 is off (a member goes
+## round only through cells where a body stands at the ring's range, as before); the Hand's Pack has 1.4 (see Squad).
+@export var pass_range := 0.0
 ## How near (metres, flat) a living member has to be to the player for the item to reach it.
 @export var ring_radius := 16.0
 ## The ids of the notes that point at the weakness.

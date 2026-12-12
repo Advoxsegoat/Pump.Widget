@@ -70,6 +70,16 @@ var home_facing: Variant = null
 ## BLOCKED_AFTER (a wall, a prop, a body): whoever gave it the spot reads it and sets it false again.
 signal attack_chosen
 var flank_angle := NAN
+## Where the way round to its spot lies through places too near a wall for it to go round at `preferred_range` (the alley round): the range
+## (metres) from the target it goes round at while that lasts, NAN for `preferred_range`; it comes out to `preferred_range` for its spot
+## (which stands at it) when the squad sets NAN again. And `flank_way`: 1 or -1 sends it round the circle the way the angle rises or falls
+## whichever is shorter (0: the shorter way, as ever), for a way round that is shut on the shorter side. Both inert at their defaults.
+var flank_range := NAN
+var flank_way := 0.0
+## Whether it goes to its spot only while its target is within FLANK_REACH: further off it comes as an ordinary foe does (the alley round: a wall
+## can lie between it and a spot it cannot see, and only an ordinary foe knows to go round it). It does not choose an attack by itself
+## until it stands at its spot, far or near. Inert (false) by default.
+var flank_by_sight := false
 var commit_at := -1
 var flank_blocked := false
 ## The stick its last think pushed (x, z; 0 for none): what a test reads to tell a foe that stands from one that is held.
@@ -185,6 +195,16 @@ const FLANK_ARRIVE := 0.3
 const FLANK_LEAVE := 0.8
 const FLANK_JOG := 3.0
 const FLANK_EASE := 1.5
+## With `flank_by_sight`, a member goes to its spot only within this many metres of its target and only where a body can walk straight to the spot
+## (`_can_walk_to_spot`): else it comes as an ordinary foe does. (The flank walk bends round him by the shorter way round the ring, which, for a member
+## that has a wall between it and the ring, points through the wall: at the alley's south wall, 6 m from him, it flicked between the two walks every
+## frame for three and a half seconds.)
+const FLANK_REACH := 6.0
+## With `flank_by_sight`: it stops within FLANK_ARRIVE_NEAR metres of its spot and FLANK_RADIAL_ARRIVE of the ring's range, and sets off again
+## once it is more than FLANK_RADIAL_LEAVE off the ring.
+const FLANK_ARRIVE_NEAR := 0.2
+const FLANK_RADIAL_ARRIVE := 0.12
+const FLANK_RADIAL_LEAVE := 0.15
 ## Going to its spot it turns aside from what a body could not walk a stride into, by the first of these (degrees) that is clear, and holds
 ## that side for FLANK_STEER_HOLD physics frames; held up within FLANK_STUCK_NEAR metres of the spot it says so (`flank_blocked`).
 const FLANK_STEERS: Array[float] = [35.0, 70.0, 105.0]
@@ -261,6 +281,7 @@ var _alarm := false  # woken or alarmed: it engages on its next think, if it has
 var _flanking := false  # walking to its flank spot (see _flank)
 var _steer_side := 0.0  # which way (1 or -1) it is turning aside from a thing on the way to its spot, 0 for none (see _clear_way)
 var _steer_until := 0  # the physics frame until which it goes on turning that way
+var _steer_from := 0  # the first of FLANK_STEERS it tries while it goes on turning: the one it turned by last (it does not flick back to a smaller turn)
 var _slot_query: PhysicsShapeQueryParameters3D  # the ball slot_stands asks with, kept
 var _falter_until := -1  # the `Game.play_frames` before which it chooses no attack, held back by `falter` (-1: not held)
 
@@ -355,6 +376,12 @@ func on_menu(option: AttackOption, distance: float) -> bool:
 	return option.min_range - distance <= option.back_up_margin
 
 
+## Whether it has found no way to its target (a shut gate, a closed room) and waits at the nearest place it can reach, facing him (see
+## `_wait_round`): a squad leaves such a member out of its formation and its chain: it is not sent to a place or to a blow.
+func waits_without_way() -> bool:
+	return _no_way
+
+
 ## The attack it has chosen and is closing in to throw or throwing, or null.
 func plan() -> AttackOption:
 	return _plan
@@ -398,6 +425,8 @@ func going_home() -> bool:
 ## fights again as its def says. One that is not fighting (idle, noticing) only lets go of its spot and its commit.
 func scatter(frames: int) -> void:
 	flank_angle = NAN
+	flank_range = NAN
+	flank_way = 0.0
 	commit_at = -1
 	flank_blocked = false
 	_flanking = false
@@ -433,11 +462,13 @@ func falter(frames: int) -> void:
 ## Whether the spot on the circle round its target at `angle` (a world yaw, as `flank_angle`) is ground for a body with `room` metres to
 ## spare: nothing on the `world` layer within `room` of a ball at knee height, ground under it, and (with `lit`) a line from there to the
 ## target and a way in that a body can walk (`_goal_at`). What a squad asks before it sends a member to a spot.
-func slot_stands(angle: float, room := ROUND_BODY, lit := true) -> bool:
+## `at_range` (NAN: `preferred_range`) is how far from the target the spot is: a squad asks about the nearer ranges a body would walk a
+## shut cell of the circle at.
+func slot_stands(angle: float, room := ROUND_BODY, lit := true, at_range := NAN) -> bool:
 	if _self == null or target == null or not is_instance_valid(target):
 		return false
 	var space := _self.get_world_3d().direct_space_state
-	var there := Vector2(target.global_position.x, target.global_position.z) + Vector2(sin(angle), cos(angle)) * def.preferred_range
+	var there := Vector2(target.global_position.x, target.global_position.z) + Vector2(sin(angle), cos(angle)) * (def.preferred_range if is_nan(at_range) else at_range)
 	var y := _self.global_position.y
 	if _slot_query == null:
 		_slot_query = PhysicsShapeQueryParameters3D.new()
@@ -553,7 +584,7 @@ func _space(actor: Actor, intent: Intent, delta: float) -> void:
 	var distance := to.length()
 	if distance < 1e-4:
 		return
-	if not is_nan(flank_angle):
+	if not is_nan(flank_angle) and not (flank_by_sight and (distance > FLANK_REACH or not _can_walk_to_spot(actor, to))):
 		_flank(actor, intent, delta, to, distance)
 		return
 	var toward := to / distance
@@ -585,6 +616,14 @@ func _space(actor: Actor, intent: Intent, delta: float) -> void:
 		_reangle()
 
 
+# Whether a body can walk straight from where it is to its flank spot (the line is clear of walls for a body's width, as a way in to him is). Where it
+# cannot, the flank walk's way round (the ring's tangent, which has no wall between the member and the ring in mind) is not a way it can go.
+func _can_walk_to_spot(actor: Actor, to: Vector2) -> bool:
+	var here := Vector2(actor.global_position.x, actor.global_position.z)
+	var spot := here + to + Vector2(sin(flank_angle), cos(flank_angle)) * def.preferred_range
+	return _walkable(actor.get_world_3d().direct_space_state, here, spot, actor.global_position.y, [actor.get_rid(), target.get_rid()], ROUND_BODY)
+
+
 # Goes to its flank spot, the point of the circle round the target at preferred_range that `flank_angle` names, and stands there: the stick
 # is bent round him by how far round it still has to go (arc) and in or out by how far it is from the circle, so it goes round him at the
 # range it keeps and never straight through him; a jog when it is more than FLANK_JOG off the spot and a walk within; it stops within
@@ -594,7 +633,13 @@ func _flank(actor: Actor, intent: Intent, delta: float, to: Vector2, distance: f
 	var ring := def.preferred_range
 	var spot := to + Vector2(sin(flank_angle), cos(flank_angle)) * ring  # from the actor to the spot
 	var error := spot.length()
-	if error <= FLANK_ARRIVE or (not _flanking and error <= FLANK_LEAVE):
+	# Where a squad has a wall near him (`flank_by_sight`) it stands on the ring's range: it stops within FLANK_ARRIVE_NEAR of the spot and
+	# FLANK_RADIAL_ARRIVE of the ring's range, and a standing member sets off again past FLANK_RADIAL_LEAVE (a stop 0.3 m from the spot could be
+	# 0.28 m short of the ring, where it had come out to it, and it stood there for good).
+	var radial := absf(distance - ring)
+	var arrived := (error <= FLANK_ARRIVE_NEAR and radial <= FLANK_RADIAL_ARRIVE) if flank_by_sight else error <= FLANK_ARRIVE
+	var staying := not _flanking and error <= FLANK_LEAVE and (not flank_by_sight or radial <= FLANK_RADIAL_LEAVE)
+	if arrived or staying:
 		_flanking = false
 		_blocked = 0.0
 		return
@@ -602,14 +647,21 @@ func _flank(actor: Actor, intent: Intent, delta: float, to: Vector2, distance: f
 	var toward := to / distance
 	var bearing := atan2(-to.x, -to.y)  # of the actor, seen from the target
 	var arc := wrapf(flank_angle - bearing, -PI, PI)
+	if flank_way > 0.0:
+		arc = fposmod(flank_angle - bearing, TAU)  # the way the angle rises, however far
+	elif flank_way < 0.0:
+		arc = -fposmod(bearing - flank_angle, TAU)
+	var go_at := ring if is_nan(flank_range) else flank_range  # the range it goes round at (nearer him where a wall is too near for the ring's)
 	var round_way := Vector2(cos(bearing), -sin(bearing)) * signf(arc)  # along the circle toward the spot
-	var k_round := clampf(absf(arc) * ring / FLANK_EASE, 0.0, 1.0)
-	var k_in := clampf((distance - ring) / FLANK_EASE, -1.0, 1.0)
+	var k_round := clampf(absf(arc) * go_at / FLANK_EASE, 0.0, 1.0)
+	var k_in := clampf((distance - go_at) / FLANK_EASE, -1.0, 1.0)
 	var way := round_way * k_round + toward * k_in
 	if way.length() < 1e-3:
 		way = spot.normalized()
 	intent.move = _clear_way(actor, way.normalized(), spot) * (JOG_PUSH if error > FLANK_JOG else WALK_PUSH)
 	if _watch_blocked(actor, intent, delta):
+		if flank_by_sight:
+			_note_snag()  # (a foe held up on its way goes round what holds it up, as an ordinary foe does when it re-angles)
 		_steer_until = 0
 		_steer_side = -_steer_side if _steer_side != 0.0 else 1.0  # the other way round the thing, first, next time
 		flank_blocked = flank_blocked or error <= FLANK_STUCK_NEAR
@@ -621,21 +673,24 @@ func _flank(actor: Actor, intent: Intent, delta: float, to: Vector2, distance: f
 func _clear_way(actor: Actor, way: Vector2, spot: Vector2) -> Vector2:
 	var frame := Engine.get_physics_frames()
 	if frame < _steer_until and _steer_side != 0.0:
-		for deg: float in FLANK_STEERS:
-			var kept := way.rotated(_steer_side * deg_to_rad(deg))
+		for i in range(_steer_from if flank_by_sight else 0, FLANK_STEERS.size()):
+			var kept := way.rotated(_steer_side * deg_to_rad(FLANK_STEERS[i]))
 			if _has_room(actor, kept):
+				_steer_from = i
 				return kept
 	if _has_room(actor, way):
 		_steer_side = 0.0
+		_steer_from = 0
 		return way
 	var first := signf(way.cross(spot)) if _steer_side == 0.0 else _steer_side
 	if first == 0.0:
 		first = 1.0
-	for deg: float in FLANK_STEERS:
+	for i in FLANK_STEERS.size():
 		for side: float in [first, -first]:
-			var turned := way.rotated(side * deg_to_rad(deg))
+			var turned := way.rotated(side * deg_to_rad(FLANK_STEERS[i]))
 			if _has_room(actor, turned):
 				_steer_side = side
+				_steer_from = i
 				_steer_until = frame + FLANK_STEER_HOLD
 				return turned
 	return way
@@ -659,12 +714,18 @@ func _track_progress(error: float, delta: float) -> void:
 		_best_error = error
 
 
-# Tries another angle: the circling turns the other way and the heading swings REANGLE_DEG that way.
-func _reangle() -> void:
-	# Task 15c: stuck where the line is clear but a body cannot walk it (a wall's corner in the way): that is a wall, and he goes round it.
+# Task 15c: stuck where the line is clear but a body cannot walk it (a wall's corner in the way): that is a wall, and he goes round it
+# (`_go_round` plans a way though the line is clear). A foe held up goes through this when it re-angles, and a squad's member held up on its
+# way to its spot (`_flank`) goes through it too: it has no re-angling of its own.
+func _note_snag() -> void:
 	if _self != null and target != null and is_instance_valid(target) and _same_level(_self) and not _goal_at(_self.get_world_3d().direct_space_state,
 			Vector2(_self.global_position.x, _self.global_position.z), _self.global_position.y, [_self.get_rid(), target.get_rid()]):
 		_snagged = true
+
+
+# Tries another angle: the circling turns the other way and the heading swings REANGLE_DEG that way.
+func _reangle() -> void:
+	_note_snag()
 	# Task 14f turned the circling toward the wider gap here. Since a foe plans a way round what blocks him (Task 15c) that rule decided nothing a
 	# test or a measured fight could see (the whole suite and every place of the stand-about fixtures play the same with and without it), and
 	# it was retired: the circling turns the other way, and the room check below keeps it out of a wall.

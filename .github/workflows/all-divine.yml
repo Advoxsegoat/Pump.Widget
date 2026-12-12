@@ -42,7 +42,7 @@ jobs:
   test:
     name: Tests (headless)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -57,10 +57,10 @@ jobs:
       - name: Install Godot
         run: bash tools/setup.sh
 
-      # The whole suite takes about fifteen minutes here now (test.sh's own cap is that); the job's is thirty.
+      # The whole suite takes about twenty-five minutes here now (test.sh's own cap is thirty); the job's is forty.
       - name: Test suite
         env:
-          TEST_TIMEOUT: "1500"
+          TEST_TIMEOUT: "1800"
         run: tools/test.sh
 
       - name: Clip checker
