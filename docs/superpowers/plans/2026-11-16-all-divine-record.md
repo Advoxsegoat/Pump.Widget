@@ -28,6 +28,9 @@ reads the code again and will find afresh whatever those lists held. F0's record
   the cloud first.
 - A thread-time test that is red in a whole local run is run again alone through the lock and both results are reported; the cloud
   run of the last push is the judge. Cost if wrong: a real cost hidden by a quiet re-run (the best-of-three bound still holds it).
+- When a walk's faults move from place to place between fix rounds (a small change re-orders who arrives first), the round is judged
+  on the totals of a sweep against a baseline (the same foes' brains with no squad), not by chasing places, and the named places go
+  to the task that owns their cause. Cost if wrong: a place a player meets stays sticky until that task.
 
 ## Rulings
 
@@ -241,6 +244,51 @@ reads the code again and will find afresh whatever those lists held. F0's record
   north part, seen from the mouth, his arena the yard, no gate barring anything, the toll board left unplaced for F5. It was put to
   the owner as what would be built unless the owner said otherwise; the answers of Nov 29 did not object. Cost if wrong: three data
   lines (his post, the arena, the board's place).
+- The owner answered again on Nov 29 ("all 4 you got it"): all four of the look pass's directions are in (his body: held full
+  extensions, the palm string as one phrase, recoveries that settle, follow-through in the coat, the top-knot and the feather; the
+  blow's flourish: ink-and-gold palm trails, rose petals and a gold flash on a clean hit, a parry or a finisher, snow kicked up, a
+  white frame on a heavy blow; foes that sell the blow: a head snap and a step back, a spin on the hook, a slide on the heavy, falls
+  that tumble, the last foe falling in a moment of slow motion; the camera: a gentle push-in when locked on one foe, a beat of slow
+  motion and a tighter frame on a parry and on the finisher), and the builder's readings stand: "near" is an awake, living foe
+  within 12 m; the town's two rest places become rose bushes; a stone shrine appears in the Collector's yard when he falls; the
+  look pass changes no parry window, no damage and no difficulty and takes no control away; first a picture sheet of the fight as
+  it is, then the flourish and the foes, then his body, then the camera.
+- Ruling (the builder's, told to the owner): on a rest the rose bush sheds a small burst of petals. Cost if wrong: one effect.
+- The alley (the Pack's surround in the 5 m Rack Walk) was built on Nov 29 and 30 by agents one after another: a builder and a
+  reviewer, then two fix rounds of one implementer and one independent check each.
+- Ruling: the places spread evenly over the arc that stands, re-ordered until somebody arrives, and the way hook stand though the
+  brief did not name them: without them two members jam at a wall; with `pass_range` 0, in the open and for a foe in no squad the
+  game is byte for byte as before. Cost if wrong: more code in the squad.
+- Ruling: PASS_ROOM is 0.45 m (the body is about 0.35 m; 0.36 scrapes, 0.5 refuses the alley's 2.0 m places). Cost if wrong: one
+  number.
+- Ruling: a member whose beat comes while it is going round attacks from 1.0 to 1.3 m: the chain's beat is the Pack. Cost if wrong:
+  a blow from a member in mid-stride.
+- Ruling: **the surround is harder in the alley for a player who only reacts, and that stands**: the second blow comes from the side
+  while his parry holds his facing (the reviewer's reaction player is hit by it 5 of 5, 1 of 5 with the column; 60 percent of later
+  blows land against 43). Every blow shows its warning, the dodge is there, the perfect parrying player gets through 5 of 5, and
+  the owner asked for the surround and called the Pack a matter of skill. Told to the owner. Cost if wrong: `pass_range` 0.
+- Ruling: a chain may begin when two of the three stand at their places (a pack does not wait for a parade). Cost if wrong: two
+  blows from one side at the start of a fight.
+- Ruling: the first fix round's bounds stand where they follow ordinary Knuckles (the lane's turn-backs: twice, or what ordinary
+  Knuckles do there and two more; the gate's press 93 frames against their 96, 0.70 m apart); the brain's walking task tightens
+  them. Cost if wrong: bounds looser than the brief's until then.
+- Ruling: **foes pressing low walls and the shut gate is the brain's, not the squad's**: ordinary Knuckles press the lane's low
+  walls 20 to 205 frames and turn back up to 21 times (the brain takes a clear blow line for a clear walk), and behind the shut gate
+  every foe clumps 0.7 m apart and presses the boards 45 to 96 frames, against the owner's rule of Nov 16 (wait in a row, press
+  nothing). It is its own task, the brain's walking and waiting, before Task 7, after the owner's three choices and the look
+  pass's picture sheet. Cost if wrong: until then foes in the lanes press and turn back as they did before the alley.
+- Ruling: **no third fix round**: two rounds traded places. Over the checker's 243-place grid the Pack presses 2754 frames in all
+  against its members' own brains with no squad 7592, gets nowhere 2168 against 6323, and presses more than a second at 18 places
+  against 55; over 40 fresh runs 968 against 1981. Three places where a member leans on a wall end for 2 to 5 s ((-31.1,-15.5),
+  (-32.0,-20.0), (-29.5,-20.0)) go to the brain's walking task. Cost if wrong: there a member leans on a wall end until then.
+- Ruling: the alley's sweep (`tests/world/test_pack_lane_sweep.gd`) is a ratchet: a place the squad makes worse for a cause not
+  mended now is listed with its numbers and held at them (two of its four lines are the second fix round's own cost, two older).
+  It plays one seed, one facing, 13 places; the brain's walking task turns it into a measure over a seeded draw judged in
+  aggregate. Cost if wrong: a new fault at one place in the lane is not seen until then.
+- Ruling: the cloud's headless job has 1800 s for `tools/test.sh` and 40 minutes in all (was 1500 s and 30): the alley's tests add
+  about 110 s and the job ran 20 min 25 s of its old 30. Cost if wrong: a hung cloud run waits 10 minutes longer.
+- Merged Dec 12: lane bot's head (05d894e, cloud run 753); `tools/test.sh` 2399 passed, 0 failed on f4c6ecb (the one commit after
+  it changes a test's comments only); every rendered test 178 passed.
 
 ### The texture pass (the owner's choices 1.A and 2.A of Nov 16)
 
@@ -344,8 +392,14 @@ reads the code again and will find afresh whatever those lists held. F0's record
 - Task 6: the falter reads as a pause more than a stagger (48 frames of the stagger clip, 42 standing); he has no gesture for ringing.
 - Task 6: the bell reads as a pink dot under its glint at the game's size; the picture rigs' camera offsets for the board and the
   bell are not tied to the def.
-- Task 6: no test rings the Bell inside a true parry (by the code the ring does not touch his move; the alley round adds the test).
+- Task 6 (closed Dec 12): a ring inside a true parry is now tested (`tests/world/test_ring_press.gd`, the alley round).
 - Task 6: the Tanneries lane's middle view draws 218 of its 220 allowed calls: the toll board must be one merged mesh, or trade.
+- Task 6, the alley: one survivor walks 3.9 m beyond the straight way when the kill comes on frame 1 while the three still walk in
+  (the brief's bound is 3 m; the fix round's own tests read 2.93 at most).
+- Task 6, the alley: at (-18.3,-24.1) one member never reaches its place in 600 frames (it fights from 0.5 m behind another); at
+  (-32.5,-16.0) one arrives at frame 546 instead of 318. Both are named in the brain's walking task.
+- `tests/actors/test_foe_planning.gd` room8 and gate8 failed once in a full `tests/actors` run and passed 6 of 6 twice alone (thread
+  time; foes in no squad).
 
 ## Findings kept for the final review
 
@@ -377,6 +431,12 @@ reads the code again and will find afresh whatever those lists held. F0's record
   workload measured in the same process would make them hold on any machine.
 - A player reacting in 10 to 14 frames is hit on about a third of the Pack's first blows (the reviewer's reaction player); the
   perfect parrying player is not. A still player 8.5 m behind the Pack is not noticed (ruled to stand: coming up behind is fair).
+- The alley's tests add about 110 s to the headless suite (the cloud's cap was raised for them): the suite's growth and its slowest
+  files want a look.
+- A member walking past him and an ordinary walk are two walks with a switch at 6 m; at the switch a member shook against a wall
+  (mended by walking past only where a body can walk straight to its place). Any later walk rule should be tried at its switch.
+- The combat bot on the Rack Walk loses about 101 health a seed after the ring with the surround and with the column alike, and dies
+  in 4 of 5 seeds either way: the Bell's help there is small for the bot (in the yard it is about 18 percent).
 
 ## For the owner's checklists (kept in STATE.md)
 
@@ -393,3 +453,5 @@ reads the code again and will find afresh whatever those lists held. F0's record
   moved posts and a foe finishing its swing before it goes home: STATE.md, "Owner checklist for the town's systems", items 12 to 15.
 - Task 6: the Pack with and without the Bell, what "slowed" is, the Pack in its alley, the ring in the hand and its colour, the
   looks and the words of the notice and the Bell: STATE.md, "Owner checklist for the town's systems", items 16 to 19.
+- Task 6, the alley: is the surround right in the 5 m Rack Walk, and fair; they stand close and one is half hidden at his north
+  shoulder: STATE.md, "Owner checklist for the town's systems", item 17.
