@@ -12,19 +12,25 @@ extends TestCase
 ## the last arrival and twice in any 300 frames of the whole run (him still).
 ## The table goes to out/pack_lane_sweep.txt.
 ##
-## It is a RATCHET, not a hunt. A place that is still worse than a bound for a cause that is not the squad's (the brain's own walking) is held at its number
-## in HELD below: it may not get worse, and the day the brain's walking is mended the table empties. Nothing is hidden by a threshold.
+## It is a RATCHET, not a hunt. A place that is still worse than a bound is held at its number in HELD below with its cause: it may not get worse, and
+## the day the brain's walking is mended the table empties. Nothing is hidden by a threshold. Two of the held lines are the second fix round's own cost
+## (found by its check, taking each change out): ruled to stand on Nov 30, since over the check's 283 runs the Pack presses about a third as much as its
+## members' own brains with no squad, and a member leaning on a wall end is what the brain's walking task removes.
 ##   HELD key: "<place> <walking> <measure>" -> the most the Pack may read there now.
 ##
 ## THE HELD PLACES (the place, the walking, the measure, its number now, the bare brain's, the cause):
 ##   (-31.2, -13.0)  him walking north  press    209  bare 162  him standing at the lane's mouth (-32.0, -20.4) after walking its length north: members that come to the
-##   (-31.2, -13.0)  him walking north  nowhere  160  bare 132  mouth from the alley press the alley's low wall at the lane's corner and one another there; the bare brains do the
-##                                                             same (the brain's own walking against a low wall), and the Pack's spots send the three round him through it a little longer
+##   (-31.2, -13.0)  him walking north  nowhere  160  bare 132  mouth from the alley press the alley's low wall at the lane's corner and one another there. The bare brains do
+##                                                             it too, but the Pack did it less before the second fix round (120 and 40): the cause is that round's
+##                                                             squad change (two members on their way do not swap), which keeps two of them pressed together here
 ##   (-31.5, -8.0)   him still          changes  3 (whole run; none after the last arrival) bare 0  three swaps of a spot in 300 frames while the three come in down
 ##                                                             the lane to him (the members' bearings cross on the way and the places follow; the guard holds only two that are both within 6 m)
 ##   (-32.5, -7.0)   him walking north  press     21  bare   2  one member, at the lane's corner (-31.0, -20.2) beside him, walks west against the corner for 21 frames on its
-##                                                             way to a spot in the lane (21 degrees) while he stands in the mouth; the bare brain walks straight in
-## Mended by the brain's walking being another task: when it is, these three lines go.
+##                                                             way to a spot in the lane (21 degrees) while he stands in the mouth; the bare brain walks straight in.
+##                                                             The cause is the second fix round's brain change (the flank walk only where a body can walk to the
+##                                                             spot: here it falls back to the ordinary walk, which pushes at the corner); before it the press was 2
+## The swaps at (-31.5, -8.0) are older (4 before the second fix round). All of them go with the brain's walking task (a foe walks only where a body can
+## walk), which also turns this per-place ratchet into a measure over a seeded draw of places, seeds and facings.
 
 const HELD := {
 	"(-31.2, -13.0) north press": 209,
