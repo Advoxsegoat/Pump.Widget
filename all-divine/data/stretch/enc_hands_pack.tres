@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="EncounterDef" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://world/stretch/encounter_def.gd" id="1_enc"]
+[ext_resource type="Script" path="res://world/stretch/placement.gd" id="2_pl"]
+[ext_resource type="Resource" path="res://data/actors/knuckle_2.tres" id="d0"]
+[ext_resource type="Resource" path="res://data/brains/pack_knuckle_2.tres" id="b0"]
+[ext_resource type="Resource" path="res://data/squads/hands_pack.tres" id="s0"]
+
+[sub_resource type="Resource" id="Placement_0"]
+script = ExtResource("2_pl")
+def = ExtResource("d0")
+at = Vector3(-18, 0, -22.5)
+facing_deg = 90.0
+brain = ExtResource("b0")
+
+[sub_resource type="Resource" id="Placement_1"]
+script = ExtResource("2_pl")
+def = ExtResource("d0")
+at = Vector3(-22, 0, -21.5)
+facing_deg = 90.0
+brain = ExtResource("b0")
+
+[sub_resource type="Resource" id="Placement_2"]
+script = ExtResource("2_pl")
+def = ExtResource("d0")
+at = Vector3(-24, 0, -23.5)
+facing_deg = 90.0
+brain = ExtResource("b0")
+
+[resource]
+script = ExtResource("1_enc")
+id = &"hands_pack"
+placements = Array[ExtResource("2_pl")]([SubResource("Placement_0"), SubResource("Placement_1"), SubResource("Placement_2")])
+leash = 30.0
+squad = ExtResource("s0")
