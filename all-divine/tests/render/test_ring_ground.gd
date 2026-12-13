@@ -141,6 +141,7 @@ func test_the_ring_reads_on_every_ground_as_far_as_the_rose_did_on_the_worst() -
 		rose_worst = minf(rose_worst, numbers["rose"])
 		gold_worst = minf(gold_worst, numbers["now"])
 		lines.append("%s: Hud.ROSE %.3f, the ring's colour %.3f" % [ground, numbers["rose"], numbers["now"]])
+		assert_true(numbers["now"] >= numbers["rose"], "%s: the ring's colour is %.3f from the ground, the rose (with the old edge, measured in this run) %.3f: it must be at least as far" % [ground, numbers["now"], numbers["rose"]])
 		if ROSE_WORST > 0.0:
 			assert_true(numbers["now"] >= ROSE_WORST, "%s: the ring is %.3f from the ground, at least the rose's worst %.3f" % [ground, numbers["now"], ROSE_WORST])
 	print("RING ground: %s | worst: rose %.3f, now %.3f" % [lines, rose_worst, gold_worst])
