@@ -330,9 +330,11 @@ func test_rest_and_death_bring_every_foe_back_healed() -> void:
 		assert_eq(_host(w).killed(&"street_pair").size(), 0, "and nobody is down")
 
 
-func test_resting_with_two_foes_on_him_takes_them_away_at_once_and_they_stand_at_their_posts_again() -> void:
-	# What the owner asked to see: he rests in the middle of a fight. The press is not refused; the bars are full, the foes that were on
-	# him are gone that frame and stand again, idle and whole, at their posts (22 m off and out of the picture) within a streaming tick.
+func test_a_press_at_a_shrine_with_two_foes_on_him_is_refused_and_a_direct_rest_takes_them_away_at_once() -> void:
+	# What the owner asked for on Nov 29: "not while foes are near". The press at the shrine is refused (his bars, the foes and the file
+	# are as they were); the run's own `rest`, which the death's way back and a test's set-up call, still fills the bars and takes the foes
+	# that were on him away that frame, and they stand again, idle and whole, at their posts (22 m off and out of the picture) within a
+	# streaming tick.
 	var w := await _world()
 	var run: StretchRun = w.run
 	var shrine := _shrine(&"rose_a")
@@ -347,8 +349,16 @@ func test_resting_with_two_foes_on_him_takes_them_away_at_once_and_they_stand_at
 	await frames(20)
 	assert_eq((foes[0].brain as EnemyBrain).mode != EnemyBrain.Mode.IDLE, true, "(the foes are on him)")
 	w.player.stats.hp = 10.0
+	InputFeed.apply({"pressed": PackedStringArray([&"interact"])})
+	await frames(1)
+	InputFeed.release()
+	await frames(2)
+	assert_true(w.player.stats.hp < w.player.stats.max_hp, "the press is refused: his HP is not full")
+	assert_eq(run.data.rest_shrine, &"", "and no respawn point is set")
+	assert_eq(_foes(w, &"street_pair").size(), 2, "the foes that were on him are still there")
+	assert_eq(run.interactor.prompt_line(), Shrine.REFUSAL, "and the line says why")
 	run.rest(shrine)
-	assert_eq(w.player.stats.hp, w.player.stats.max_hp, "the rest is not refused: bars full")
+	assert_eq(w.player.stats.hp, w.player.stats.max_hp, "a direct call of the run's rest is not refused: bars full")
 	assert_eq(_foes(w, &"street_pair").size(), 0, "the foes that were on him are gone that frame")
 	await frames(16)
 	var back := _foes(w, &"street_pair")

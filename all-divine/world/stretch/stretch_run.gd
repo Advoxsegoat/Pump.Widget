@@ -35,8 +35,10 @@ const DEATH_DELAY := 3.0
 const AUTOSAVE_FRAMES := 1800
 ## His place is noted on every NOTE_EVERY'th play frame: once a second.
 const NOTE_EVERY := 60
-## No living foe of the other team within this many metres, flat, for a place to be safe.
+## No awake, living foe of the other team within this many metres, flat, for a place to be safe (and for a shrine to take a rest).
 const SAFE_DISTANCE := 12.0
+## A foe that has been within SAFE_DISTANCE keeps a shrine's press refused until it is further than this (the line's hysteresis).
+const REFUSE_RELEASE := 13.0
 ## A place is another place for the autosave's sake after this many metres or this many degrees.
 const MOVED_METRES := 0.5
 const TURNED_DEGREES := 15.0
@@ -67,6 +69,7 @@ var encounters: EncounterHost
 # Task 5: gates. One door per gate of the def, made before the player is placed (a board built here is in the world he is placed in).
 var gates: Array[GateDoor] = []
 
+var _refusing := false  # a shrine's press is refused (see rest_refused)
 var _lived := 0  # physics frames this run has lived (state_hash): the same in a replay, not a clock
 var _counted := -1  # the Game.play_frames the timers last counted
 var _since_save := 0
@@ -212,12 +215,26 @@ func state_hash() -> int:
 
 
 ## Whether this is a place worth coming back to: he is alive, on the floor, in no move, not frozen by a blow, not in a paired
-## move, and no awake, living foe of the other team is within SAFE_DISTANCE of him. A sleeper does not count, and neither does an
-## encounter that has not stood in (it has no foes).
+## move, and no awake, living foe of the other team is within SAFE_DISTANCE of him. A sleeper does not count, neither does a foe that has
+## stood down and walks home, and neither does an encounter that has not stood in (it has no foes).
 func is_safe() -> bool:
 	if player.dead or not player.is_on_floor() or player.runner.current != null or player.frozen > 0 or player.paired_with != null:
 		return false
 	return not _foe_near()
+
+
+## Whether a shrine's press is refused now: an awake, living foe of the other team has been within SAFE_DISTANCE of him, flat, and none has
+## been left further than REFUSE_RELEASE since (see `note_rest_refusal`). The rule is on the press (`Shrine`), not on `rest`.
+func rest_refused() -> bool:
+	return _refusing
+
+
+## The Interactor's first act of each physics frame (it runs after every actor, so the foes are where they stand at the end of the frame, and
+## before the press is read): the refusal as of now. A foe counts from SAFE_DISTANCE in and stops counting from REFUSE_RELEASE out, so that a
+## foe pacing across the line does not flicker the shrine's line between "Rest" and the refusal at every step.
+func note_rest_refusal() -> void:
+	var nearest := _nearest_foe_distance()
+	_refusing = nearest <= SAFE_DISTANCE or (_refusing and nearest <= REFUSE_RELEASE)
 
 
 func _physics_process(_delta: float) -> void:
@@ -328,17 +345,23 @@ static func _moved(a: Dictionary, b: Dictionary) -> bool:
 
 # Whether an awake, living foe of the other team is within SAFE_DISTANCE of the player, flat.
 func _foe_near() -> bool:
+	return _nearest_foe_distance() <= SAFE_DISTANCE
+
+
+# How far, flat, the nearest awake, living foe of the other team is from the player (INF for none): the one definition of a foe that is near,
+# for the safe ground and for a shrine's refusal. A sleeper does not count, and neither does a foe that has stood down and walks home.
+func _nearest_foe_distance() -> float:
 	var here := Vector2(player.global_position.x, player.global_position.z)
+	var nearest := INF
 	for node in get_tree().get_nodes_in_group(Actor.GROUP):
 		var actor := node as Actor
 		if actor == null or actor == player or actor.dead or actor.def == null or actor.def.team == player.def.team:
 			continue
 		var brain := actor.brain as EnemyBrain
-		if brain != null and brain.asleep:
+		if brain != null and (brain.asleep or brain.going_home()):
 			continue
-		if here.distance_to(Vector2(actor.global_position.x, actor.global_position.z)) <= SAFE_DISTANCE:
-			return true
-	return false
+		nearest = minf(nearest, here.distance_to(Vector2(actor.global_position.x, actor.global_position.z)))
+	return nearest
 
 
 # Sets `flag_name` in the memory; true (and announced) the first time.

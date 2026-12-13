@@ -226,3 +226,72 @@ func test_a_session_that_fights_the_pack_takes_the_bell_and_rings_it_replays_as_
 	assert_true(played.stretch.has_method("flag") and played.stretch.flag(&"pack_slowed"), "the replay slowed the Pack too")
 	assert_true(Main.end_is_compared(rec), "with a hash at its end to agree with: 'as recorded'")
 	assert_eq(_bytes(), before, "the player's save is byte for byte as it was")
+
+
+# --- the shrine's refusal ---
+
+# What the session does to the world at counted physics frames, as the Bell's does: an awake foe (a brain that does nothing) is put 6 m from him
+# at the first shrine (frame 5), what the shrine did with the first press is written down (frame 100), the foe is taken away (frame 135), and
+# what it did with the second (frame 200).
+func _refusal_stage(main: Main, seen: Array) -> Stager:
+	var stager := Stager.new()
+	stager.main = main
+	stager.steps = [
+		[5, func() -> void:
+			var foe := (load("res://actors/actor.tscn") as PackedScene).instantiate() as Actor
+			foe.name = "Near"
+			foe.def = load("res://data/actors/knuckle_1.tres") as ActorDef
+			foe.set_brain(Brain.new())
+			main.region.add_child(foe)
+			foe.place(Transform3D(Basis(), main.player.global_position + Vector3(6.0, 0.0, 0.0)))],
+		[100, func() -> void: seen.append(main.stretch.flag(&"shrine:rose_a"))],
+		[135, func() -> void: main.region.get_node("Near").queue_free()],
+		[200, func() -> void: seen.append(main.stretch.flag(&"shrine:rose_a"))],
+	]
+	return stager
+
+
+# Stand; press interact (refused: a foe is 6 m off); wait for the foe to be taken away; press again (the rest).
+func _refusal_hands() -> Array:
+	return [{"frames": 20}, {"frames": 1, "press": [&"interact"]}, {"frames": 130}, {"frames": 1, "press": [&"interact"]}, {"frames": 80}]
+
+
+func test_a_session_with_a_refused_press_and_then_a_rest_replays_as_recorded() -> void:
+	var store := SaveStore.new(DIR)
+	var saved := SaveData.new_game()
+	saved.petals = 4
+	assert_eq(store.write(saved), OK)
+	assert_eq(store.write(saved), OK)
+	var before := _bytes()
+	var seen: Array = []
+	var recorded := _main()
+	await frames(3)
+	recorded.start_recording(FILE)
+	recorded.add_child(_refusal_stage(recorded, seen))
+	var hands := track(ScriptedHands.new(_refusal_hands()))
+	await frames(260)
+	hands.queue_free()
+	assert_eq(recorded.save_recording(), OK)
+	assert_eq(seen, [false, true], "(the first press, with the foe 6 m off, was refused; the second, with it gone, rested)")
+	var rec := ResourceLoader.load(FILE, "", ResourceLoader.CACHE_MODE_IGNORE) as InputRecording
+	assert_true(rec != null, "the recording was saved")
+	recorded.queue_free()
+	await frames(3)
+	InputFeed.release()
+	ResourceSaver.save(rec, FILE)
+	assert_eq(Main.replay_refusal(FILE), "", "and a replay of it is not refused")
+	var seen_again: Array = []
+	var played := _main()
+	await frames(3)
+	played.add_child(_refusal_stage(played, seen_again))
+	var result := {done = false, diverged = false}
+	played.start_replay(rec)
+	played._replayer.finished.connect(func() -> void: result["done"] = true)
+	played._replayer.diverged.connect(func(_at: int, _recorded: int, _got: int) -> void: result["diverged"] = true)
+	while not result["done"] and not result["diverged"]:
+		await frames(1)
+	assert_false(result["diverged"], "the replay did not diverge")
+	assert_true(result["done"], "it finished")
+	assert_eq(seen_again, [false, true], "the replay refused the first press and rested at the second")
+	assert_true(Main.end_is_compared(rec), "with a hash at its end to agree with: 'as recorded'")
+	assert_eq(_bytes(), before, "the player's save is byte for byte as it was")

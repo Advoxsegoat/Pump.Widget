@@ -86,6 +86,9 @@ func _in_play() -> bool:
 
 
 func _physics_process(_delta: float) -> void:
+	var run := get_parent() as StretchRun
+	if run != null and player != null and is_instance_valid(player) and player.def != null:
+		run.note_rest_refusal()  # (before anything asks a shrine: the foes are where they stand at the end of this frame)
 	current = _nearest() if can_act() else null
 	var pressed := Inputs.pressed_this_frame()
 	if current != null and pressed.has(&"interact"):
