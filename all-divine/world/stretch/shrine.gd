@@ -12,6 +12,18 @@ func _ready() -> void:
 	super._ready()
 	if def != null:
 		radius = def.radius
+		if def.look != null:
+			# the rest place wears this look (the bush) and not the stone's glow of petals over it
+			var glow := get_node_or_null(^"ShrineGlow")
+			if glow != null:
+				remove_child(glow)
+				glow.free()
+			var worn := def.look.instantiate()
+			worn.name = "Look"
+			add_child(worn)
+	var run := get_parent() as StretchRun
+	if run != null:
+		run.rested.connect(_on_rested)
 
 
 ## What the line says while foes are near (no key: the press does nothing, as a barred latch's does not).
@@ -38,3 +50,11 @@ func interact(_actor: Actor) -> void:
 func _refused() -> bool:
 	var run := get_parent() as StretchRun
 	return run != null and run.rest_refused()
+
+
+# A rest at this shrine: a look that sheds (the bush) does, from where it stands.
+func _on_rested(shrine_id: StringName) -> void:
+	var run := get_parent() as StretchRun
+	var worn := get_node_or_null(^"Look")
+	if run != null and def != null and shrine_id == def.id and worn != null and worn.has_method(&"shed"):
+		worn.call(&"shed", run.player)

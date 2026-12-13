@@ -390,6 +390,7 @@ func stretch(positions: Array, out_text: String, out_sheet: String, options: Dic
 	await t.frames(5)
 	main.enter_stretch()
 	StretchQuiet.empty(main)
+	RoseBush.hold(t.get_tree(), true)  # (the bushes of the rest places sway: a rig that measures the place holds them in their calm pose, as it hides the glints)
 	if options.get("open_gates", false):
 		for door: GateDoor in main.stretch.gates:  # Task 5: every gate open (the boards gone), as after the shortcut and the toll are won
 			door.open(false)
@@ -472,6 +473,7 @@ func stretch(positions: Array, out_text: String, out_sheet: String, options: Dic
 		small.resize(480, 270, Image.INTERPOLATE_BILINEAR)
 		sheet.blit_rect(small, Rect2i(0, 0, 480, 270), Vector2i((i % 4) * 480, (i / 4) * 270))
 	sheet.save_png(ProjectSettings.globalize_path("res://").path_join(out_sheet))
+	RoseBush.hold(t.get_tree(), false)
 	return problems
 
 

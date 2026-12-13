@@ -55,6 +55,8 @@ static func grown(mask: Dictionary, r: int, by := Vector2i.ZERO) -> Dictionary:
 ## the wall behind it, are off. The world must stand still while this draws its frames; the body and the look are put
 ## back as they were, and the picture drawn again so, before it returns.
 static func silhouette(main: Main, actor: Actor, box: Rect2i) -> Dictionary:
+	var was_held := RoseBush.held
+	RoseBush.hold(main.get_tree(), true)  # (a bush that sways between the two pictures would be part of the silhouette)
 	var meshes := actor.rig.get_node("Model").find_children("*", "MeshInstance3D", true, false)
 	var worn := []
 	for mesh: MeshInstance3D in meshes:
@@ -77,4 +79,5 @@ static func silhouette(main: Main, actor: Actor, box: Rect2i) -> Dictionary:
 		(meshes[i] as MeshInstance3D).material_override = worn[i]
 	for i in 2:
 		await RenderingServer.frame_post_draw
+	RoseBush.hold(main.get_tree(), was_held)
 	return diff(pictures[0], pictures[1], box.intersection(Rect2i(Vector2i.ZERO, pictures[0].get_size())))

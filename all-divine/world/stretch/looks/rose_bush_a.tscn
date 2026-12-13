@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://world/stretch/rose_bush.gd" id="1_bush"]
+
+[node name="RoseBushA" type="Node3D"]
+script = ExtResource("1_bush")
+look = 0
+wind_seed = 4217

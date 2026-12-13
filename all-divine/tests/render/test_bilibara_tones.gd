@@ -30,6 +30,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	RoseBush.hold(get_tree(), false)
 	Game.reset()
 
 
@@ -268,6 +269,7 @@ func test_no_lamp_lifts_the_ground_or_draws_a_hard_circle_on_a_wall() -> void:
 	# are held to the picture's rules by tests/render/test_interest_glint.gd (a lamp's measure is of lamps), so they are hidden here.
 	for glint in main.stretch.find_children("*", "GPUParticles3D", true, false):
 		(glint as GPUParticles3D).visible = false
+	RoseBush.hold(get_tree(), true)  # (and the rest places' bushes sway: held in their calm pose, as the glints are hidden)
 	var worst_lift := 0.0
 	var worst_step := 0.0
 	var report := PackedStringArray()

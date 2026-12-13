@@ -14,3 +14,6 @@ extends Resource
 @export var respawn_yaw_deg := 0.0
 ## How near, flat, he must be to the plinth for the press to rest.
 @export var radius := 2.0
+## What the rest place looks like: a scene (world/stretch/looks/) that stands at the plinth's foot, or empty for the stone with its glow of petals
+## over it (the look of a rest place that stands after a boss has fallen). The town's two shrines wear the rose bush.
+@export var look: PackedScene
