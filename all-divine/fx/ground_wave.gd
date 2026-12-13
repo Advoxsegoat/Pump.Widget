@@ -45,6 +45,11 @@ static func make(radius: float, seconds_: float, color: Color, ring_width: float
 	return wave
 
 
+## Gives the ring's dark edge another width (the shader's `edge`, in metres; at most EDGE_ROOM, which the quad has room for).
+func set_edge(width: float) -> void:
+	_material.set_shader_parameter(&"edge", minf(width, EDGE_ROOM))
+
+
 ## The ring's radius now, in metres.
 func radius() -> float:
 	return lerpf(start_radius, max_radius, _grown())

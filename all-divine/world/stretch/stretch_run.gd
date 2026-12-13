@@ -555,11 +555,15 @@ func _on_pile_wilted(_amount: int) -> void:
 
 ## At most one ring in this many play frames.
 const RING_EVERY := 60
-## The ring on the ground: how far it spreads (metres), how long it takes, and its look (the pale rose of the shrines).
+## The ring on the ground: how far it spreads (metres), how long it takes, and its look (the HUD's pale gold with a wide dark edge, RING_COLOUR and RING_EDGE).
 const RING_RADIUS := 6.0
 const RING_SECONDS := 0.7
 const RING_WIDTH := 0.16
 const RING_FILL := 0.1
+## The ring's colour: the HUD's pale gold.
+const RING_COLOUR := Hud.GOLD
+## The width of its dark edge (the others' is 0.12): pale gold on the pale ground of the town reads by its edge, so this one's is wider.
+const RING_EDGE := 0.16
 
 var _ring_free_at := 0  # the play frame from which the item can be rung again
 
@@ -624,7 +628,8 @@ func use_item(id: StringName) -> bool:
 		return true
 	_ring_free_at = Game.play_frames + RING_EVERY
 	Sfx.play(item.cue, player.global_position)
-	var wave := GroundWave.make(RING_RADIUS, RING_SECONDS, Hud.ROSE, RING_WIDTH, RING_FILL)
+	var wave := GroundWave.make(RING_RADIUS, RING_SECONDS, RING_COLOUR, RING_WIDTH, RING_FILL)
+	wave.set_edge(RING_EDGE)
 	region.add_child(wave)
 	wave.global_position = Vector3(player.global_position.x, GroundWave.LIFT, player.global_position.z)
 	for squad in encounters.squads():

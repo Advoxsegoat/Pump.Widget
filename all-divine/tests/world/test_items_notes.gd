@@ -251,6 +251,22 @@ func _game_with_bell(start: Vector3, quiet := true) -> Main:
 	return await _game(start, quiet)
 
 
+func test_the_rings_colour_is_the_golds_and_not_the_roses() -> void:
+	var main := await _game_with_bell(Vector3(0.0, 0.0, 0.0))
+	InputFeed.apply({"pressed": PackedStringArray([&"item"])})
+	await frames(3)
+	InputFeed.release()
+	var rings := get_tree().get_nodes_in_group(GroundWave.GROUP)
+	assert_eq(rings.size(), 1, "a ring spreads on the ground")
+	if rings.size() == 1:
+		var colour := ((rings[0] as GroundWave).get_node("Mesh") as MeshInstance3D).material_override.get_shader_parameter(&"ring_color") as Color
+		assert_eq(colour.to_html(false), Hud.GOLD.to_html(false), "the ring is the HUD's pale gold")
+		assert_true(colour.to_html(false) != Hud.ROSE.to_html(false), "and not the rose of the bars")
+		var edge := ((rings[0] as GroundWave).get_node("Mesh") as MeshInstance3D).material_override.get_shader_parameter(&"edge") as float
+		assert_near(edge, StretchRun.RING_EDGE, 0.0001, "with the wider dark edge that lets pale gold read on pale ground")
+	assert_eq(main.stretch.RING_COLOUR.to_html(false), Hud.GOLD.to_html(false), "(the run's constant says so)")
+
+
 func test_a_ring_is_seen_and_heard_and_the_control_is_back_that_frame() -> void:
 	var main := await _game_with_bell(Vector3(0.0, 0.0, 0.0))
 	var player := main.player
